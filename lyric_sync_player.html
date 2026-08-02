@@ -8,6 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <script src="https://cdn.tailwindcss.com"></script>
     <title>LRC Subtitle Player &amp; Creator</title>
+    <!-- v1.1: fix durasi MP4 (probe pakai <video> element + fallback seekable), fix animasi subtitle (crossfade), undo tap di TapSync, simpan/muat proyek .json, shortcut keyboard, tampil durasi terdeteksi saat upload -->
     <style>
       html, body {
         height: 100%;
@@ -12807,6 +12808,8 @@
     const audioRef2 = (0, import_react.useRef)(null);
     const audioRef3 = (0, import_react.useRef)(null);
     const mp4Ref = (0, import_react.useRef)(null);
+    const [audioDur, setAudioDur] = (0, import_react.useState)(0);
+    const [mp4Dur, setMp4Dur] = (0, import_react.useState)(0);
     const handleDrop = (0, import_react.useCallback)(
       (setter, setDrag) => (e) => {
         e.preventDefault();
@@ -12828,6 +12831,32 @@
       };
       reader.readAsText(file);
     };
+    (0, import_react.useEffect)(() => {
+      let alive = true;
+      setAudioDur(0);
+      if (audioFile) {
+        probeMediaDuration(audioFile).then((d) => {
+          if (alive) setAudioDur(d);
+        });
+      }
+      return () => {
+        alive = false;
+      };
+    }, [audioFile]);
+    (0, import_react.useEffect)(() => {
+      let alive = true;
+      setMp4Dur(0);
+      if (mp4File) {
+        probeMediaDuration(mp4File).then((d) => {
+          if (alive) setMp4Dur(d);
+        });
+      }
+      return () => {
+        alive = false;
+      };
+    }, [mp4File]);
+    const durBadge = (d) => d > 0 ? `⏱ ${formatTimeWithMs(d)}` : "⏱ menghitung…";
+    const durLine = (selected, d) => selected ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-mono text-[9px] text-[#d4ff3f] mt-0.5", children: durBadge(d) }) : null;
     const tabClass = (m) => `px-5 py-2.5 font-mono text-[11px] tracking-wider uppercase cursor-pointer transition-all duration-200 border-none ${mode === m ? "bg-[#d4ff3f] text-[#050505]" : "bg-[#0e0e0e] text-[#4a4a4a] hover:text-[#f5f5f0]"}`;
     const dzClass = (filled, dragging) => `w-[220px] h-[140px] border rounded-sm flex flex-col items-center justify-center gap-2 cursor-pointer font-mono text-xs transition-all duration-200 relative ${filled ? "border-[#d4ff3f] border-solid text-[#f5f5f0] bg-[#0e0e0e]" : dragging ? "border-[#d4ff3f] border-dashed text-[#d4ff3f] bg-[#0e0e0e]" : "border-[#1e1e1e] border-dashed text-[#4a4a4a] bg-[#0e0e0e] hover:border-[#d4ff3f] hover:text-[#d4ff3f]"}`;
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "absolute inset-0 flex flex-col items-center justify-center gap-7 z-20 p-6 text-center", children: [
@@ -12872,7 +12901,8 @@
                   }
                 ),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "🎵 Audio / MP3" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: audioFile ? audioFile.name : "drag atau klik" })
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: audioFile ? audioFile.name : "drag atau klik" }),
+                durLine(audioFile, audioDur)
               ]
             }
           ),
@@ -12898,7 +12928,8 @@
                   }
                 ),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "🎬 MP4 (subtitle ref)" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: mp4File ? mp4File.name : "drag atau klik (opsional)" })
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: mp4File ? mp4File.name : "drag atau klik (opsional)" }),
+                durLine(mp4File, mp4Dur)
               ]
             }
           )
@@ -12958,7 +12989,8 @@
                   }
                 ),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "🎵 Audio / MP4" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: audioFile ? audioFile.name : "drag atau klik" })
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: audioFile ? audioFile.name : "drag atau klik" }),
+                durLine(audioFile, audioDur)
               ]
             }
           ),
@@ -13028,7 +13060,8 @@
                 }
               ),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "🎵 Audio / MP4" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: audioFile ? audioFile.name : "drag atau klik" })
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: audioFile ? audioFile.name : "drag atau klik" }),
+              durLine(audioFile, audioDur)
             ]
           }
         ) }),
@@ -13072,10 +13105,19 @@
     const resultsRef = (0, import_react2.useRef)([]);
     const indexRef = (0, import_react2.useRef)(0);
     (0, import_react2.useEffect)(() => {
-      const audio = new Audio(URL.createObjectURL(audioFile));
+      const audio = getMediaKind(audioFile) === "video" ? document.createElement("video") : new Audio();
+      audio.preload = "auto";
+      audio.src = URL.createObjectURL(audioFile);
       audioRef.current = audio;
-      audio.play();
+      audio.play().catch(() => {
+      });
+      const resume = () => {
+        if (audio.paused) audio.play().catch(() => {
+        });
+      };
+      window.addEventListener("pointerdown", resume);
       return () => {
+        window.removeEventListener("pointerdown", resume);
         audio.pause();
         URL.revokeObjectURL(audio.src);
       };
@@ -13094,16 +13136,35 @@
         setIndex(currentIdx + 1);
       }
     }, [lines]);
+    const undoTap = (0, import_react2.useCallback)(() => {
+      const audio = audioRef.current;
+      const results = resultsRef.current;
+      if (!audio || results.length === 0) return;
+      const last = results[results.length - 1];
+      resultsRef.current = results.slice(0, -1);
+      indexRef.current = Math.max(0, indexRef.current - 1);
+      setIndex(indexRef.current);
+      setFinished(false);
+      if (last && typeof last.time === "number") {
+        audio.currentTime = Math.max(0, last.time - 0.5);
+      }
+    }, []);
     (0, import_react2.useEffect)(() => {
       const handler = (e) => {
+        if (e.repeat) return;
+        const t = e.target;
+        if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "BUTTON" || t.isContentEditable)) return;
         if (e.code === "Space") {
           e.preventDefault();
           doTap();
+        } else if (e.key === "Backspace" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          undoTap();
         }
       };
       window.addEventListener("keydown", handler);
       return () => window.removeEventListener("keydown", handler);
-    }, [doTap]);
+    }, [doTap, undoTap]);
     if (finished) {
       const results = resultsRef.current;
       return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "absolute inset-0 flex flex-col items-center justify-center gap-6 z-30 bg-[#050505] p-6 text-center", children: [
@@ -13119,6 +13180,14 @@
               onClick: () => onComplete(results, audioFile),
               className: "bg-transparent border border-[#f5f5f0] text-[#f5f5f0] font-mono text-xs tracking-[0.1em] uppercase px-7 py-3 cursor-pointer hover:border-[#d4ff3f] hover:text-[#d4ff3f] transition-all",
               children: "Play Sekarang"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            "button",
+            {
+              onClick: undoTap,
+              className: "bg-transparent border border-[#f5f5f0] text-[#f5f5f0] font-mono text-xs tracking-[0.1em] uppercase px-7 py-3 cursor-pointer hover:border-[#ff6b6b] hover:text-[#ff6b6b] transition-all",
+              children: "↩ Undo tap terakhir"
             }
           ),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
@@ -13144,7 +13213,7 @@
       ] });
     }
     return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "absolute inset-0 flex flex-col items-center justify-center gap-6 z-30 bg-[#050505] p-6 text-center", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "font-mono text-[10px] text-[#4a4a4a] tracking-wider uppercase", children: "Pencet SPASI atau tap tombol di bawah" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "font-mono text-[10px] text-[#4a4a4a] tracking-wider uppercase", children: "Pencet SPASI atau tap tombol di bawah · BACKSPACE = undo tap" }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "text-[clamp(22px,4vw,38px)] font-bold max-w-[70vw] leading-snug", children: lines[index] || "—" }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "font-mono text-sm text-[#4a4a4a] max-w-[70vw]", children: lines[index + 1] ? `Berikutnya: ${lines[index + 1]}` : "(baris terakhir)" }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
@@ -13153,6 +13222,14 @@
           onClick: doTap,
           className: "bg-transparent border-2 border-[#d4ff3f] text-[#d4ff3f] font-mono text-sm tracking-[0.1em] uppercase px-11 py-5 rounded-full cursor-pointer transition-all duration-150 active:scale-95 active:bg-[#d4ff3f] active:text-[#050505] hover:bg-[#d4ff3f]/10",
           children: "TAP ▶ baris berikutnya"
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "button",
+        {
+          onClick: undoTap,
+          className: "bg-transparent border border-[#1e1e1e] text-[#4a4a4a] font-mono text-[11px] tracking-[0.1em] uppercase px-5 py-2.5 rounded-full cursor-pointer transition-all duration-150 hover:border-[#ff6b6b] hover:text-[#ff6b6b]",
+          children: "↩ Undo (Backspace)"
         }
       ),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "font-mono text-[11px] text-[#4a4a4a]", children: [
@@ -13281,6 +13358,92 @@
         return { w: 1280, h: 720 };
     }
   }
+  function getMediaKind(file) {
+    const name = (file && file.name || "").toLowerCase();
+    const type = (file && file.type || "").toLowerCase();
+    if (/^video\//.test(type) || /\.(mp4|m4v|mov|webm|mkv|avi|ogv|mpg|mpeg|3gp|3g2|ts|mts|flv|wmv)$/.test(name)) return "video";
+    return "audio";
+  }
+  function probeMediaDuration(file) {
+    return new Promise((resolve) => {
+      if (!file) {
+        resolve(0);
+        return;
+      }
+      const isVideo = getMediaKind(file) === "video";
+      const el = isVideo ? document.createElement("video") : new Audio();
+      el.preload = "metadata";
+      const url = URL.createObjectURL(file);
+      let settled = false;
+      let timer = null;
+      const finish = (d) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        URL.revokeObjectURL(url);
+        resolve(typeof d === "number" && isFinite(d) && d > 0 ? d : 0);
+      };
+      const read = () => {
+        const d = el.duration;
+        if (typeof d === "number" && isFinite(d) && d > 0) {
+          finish(d);
+          return true;
+        }
+        return false;
+      };
+      const readSeekable = () => {
+        try {
+          const s = el.seekable;
+          if (s && s.length > 0) {
+            const end = s.end(s.length - 1);
+            if (typeof end === "number" && isFinite(end) && end > 0) {
+              finish(end);
+              return true;
+            }
+          }
+        } catch (err) {
+        }
+        return false;
+      };
+      el.addEventListener("loadedmetadata", () => {
+        if (!read()) readSeekable();
+      });
+      el.addEventListener("durationchange", () => {
+        if (!read()) readSeekable();
+      });
+      el.addEventListener("loadeddata", () => {
+        if (!read()) readSeekable();
+      });
+      el.addEventListener("error", () => finish(0));
+      el.src = url;
+      el.load();
+      timer = setTimeout(() => {
+        if (!read()) readSeekable();
+        finish(0);
+      }, 8e3);
+    });
+  }
+  function fileToDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(file);
+    });
+  }
+  function dataURLToFile(dataURL, name) {
+    const m = /^data:([^;,]*);base64,(.*)$/s.exec(dataURL);
+    if (!m) return null;
+    let type = m[1] || "";
+    try {
+      const bin = atob(m[2]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new File([bytes], name || "file", { type: type || "application/octet-stream" });
+    } catch (err) {
+      return null;
+    }
+  }
 
   // src/components/PlayerScreen.tsx
   var import_jsx_runtime3 = __toESM(require_jsx_runtime(), 1);
@@ -13289,18 +13452,23 @@
     lyrics,
     mp4File,
     onExportVideo,
-    onBack
+    onBack,
+    onRestore
   }) {
     const audioRef = (0, import_react3.useRef)(null);
     const mp4Ref = (0, import_react3.useRef)(null);
     const canvasRef = (0, import_react3.useRef)(null);
     const particlesRef = (0, import_react3.useRef)([]);
     const animFrameRef = (0, import_react3.useRef)(0);
+    const currentIndexRef = (0, import_react3.useRef)(-1);
+    const realDurRef = (0, import_react3.useRef)(0);
+    const loadProjectRef = (0, import_react3.useRef)(null);
     const [playing, setPlaying] = (0, import_react3.useState)(false);
     const [currentTime, setCurrentTime] = (0, import_react3.useState)(0);
     const [duration, setDuration] = (0, import_react3.useState)(0);
     const [currentIndex, setCurrentIndex] = (0, import_react3.useState)(-1);
     const [animKey, setAnimKey] = (0, import_react3.useState)(0);
+    const [fadingIndex, setFadingIndex] = (0, import_react3.useState)(-1);
     const [mp4Url, setMp4Url] = (0, import_react3.useState)(null);
     const [showSettings, setShowSettings] = (0, import_react3.useState)(false);
     const [settingsTab, setSettingsTab] = (0, import_react3.useState)("style");
@@ -13314,9 +13482,16 @@
       const audio = audioRef.current;
       if (!audio) return;
       const url = URL.createObjectURL(audioFile);
+      audio.preload = "auto";
       audio.src = url;
-      audio.play();
       setPlaying(true);
+      audio.play().catch(() => setPlaying(false));
+      probeMediaDuration(audioFile).then((d) => {
+        if (d > 0) {
+          realDurRef.current = d;
+          setDuration((prev) => Math.max(prev, d));
+        }
+      });
       return () => URL.revokeObjectURL(url);
     }, [audioFile]);
     (0, import_react3.useEffect)(() => {
@@ -13364,7 +13539,7 @@
         audio.removeEventListener("pause", onPause);
         audio.removeEventListener("seeked", syncVideo);
       };
-    }, [mp4File, mp4Url]);
+    }, [mp4File, mp4Url, audioFile]);
     (0, import_react3.useEffect)(() => {
       if (!effects.particles || !canvasRef.current) return;
       const canvas = canvasRef.current;
@@ -13405,25 +13580,49 @@
       const audio = audioRef.current;
       if (!audio) return;
       setCurrentTime(audio.currentTime);
-      setDuration(audio.duration || 0);
+      const d = audio.duration;
+      if (typeof d === "number" && isFinite(d) && d > 0 && d >= realDurRef.current) {
+        setDuration(d);
+      }
       const adjusted = audio.currentTime + offset / 1e3;
       const idx = getCurrentLyricIndex(lyrics, adjusted);
-      setCurrentIndex((prev) => {
-        if (prev !== idx) setAnimKey((k) => k + 1);
-        return idx;
-      });
+      if (idx !== currentIndexRef.current) {
+        setFadingIndex(currentIndexRef.current);
+        currentIndexRef.current = idx;
+        setCurrentIndex(idx);
+        setAnimKey((k) => k + 1);
+      }
     }, [lyrics, offset]);
     const togglePlay = () => {
       const audio = audioRef.current;
       if (!audio) return;
       if (audio.paused) {
-        audio.play();
-        setPlaying(true);
+        audio.play().then(() => setPlaying(true)).catch(() => {
+        });
       } else {
         audio.pause();
         setPlaying(false);
       }
     };
+    (0, import_react3.useEffect)(() => {
+      const handler = (e) => {
+        if (e.repeat) return;
+        const t = e.target;
+        if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "BUTTON" || t.isContentEditable)) return;
+        if (e.code === "Space") {
+          e.preventDefault();
+          togglePlay();
+        } else if (e.key === "ArrowRight") {
+          const a = audioRef.current;
+          if (a) a.currentTime = Math.min((a.currentTime || 0) + 5, duration || a.duration || a.currentTime + 5);
+        } else if (e.key === "ArrowLeft") {
+          const a = audioRef.current;
+          if (a) a.currentTime = Math.max(0, (a.currentTime || 0) - 5);
+        }
+      };
+      window.addEventListener("keydown", handler);
+      return () => window.removeEventListener("keydown", handler);
+    }, [duration]);
     const seek = (e) => {
       const audio = audioRef.current;
       if (!audio || !duration) return;
@@ -13440,6 +13639,61 @@
       a.click();
       URL.revokeObjectURL(a.href);
     };
+    const saveProject = async () => {
+      try {
+        const audioData = await fileToDataURL(audioFile);
+        const mp4Data = mp4File ? await fileToDataURL(mp4File) : null;
+        const project = {
+          app: "lyric-sync-player",
+          version: 1,
+          audio: { name: audioFile.name, data: audioData },
+          mp4: mp4Data && mp4File ? { name: mp4File.name, data: mp4Data } : null,
+          lyrics,
+          offset,
+          style,
+          effects,
+          animType,
+          animSpeed,
+          animEnabled
+        };
+        const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = (audioFile.name.replace(/\.[^.]+$/, "") || "proyek") + "_proyek.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
+      } catch (err) {
+        alert("Gagal menyimpan proyek: " + err.message);
+      }
+    };
+    const loadProject = (file) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (!data || !data.audio || !data.audio.data || !data.lyrics) throw new Error("format salah");
+          const audioF = dataURLToFile(data.audio.data, data.audio.name || "audio.mp3");
+          const mp4F = data.mp4 ? dataURLToFile(data.mp4.data, data.mp4.name || "video.mp4") : null;
+          if (!audioF) throw new Error("audio gagal dibaca");
+          setCurrentTime(0);
+          currentIndexRef.current = -1;
+          setCurrentIndex(-1);
+          setFadingIndex(-1);
+          setAnimKey((k) => k + 1);
+          setPlaying(false);
+          if (typeof data.offset === "number") setOffset(data.offset);
+          if (data.style) setStyle((s) => ({ ...s, ...data.style }));
+          if (data.effects) setEffects((s) => ({ ...s, ...data.effects }));
+          if (typeof data.animType === "string") setAnimType(data.animType);
+          if (typeof data.animSpeed === "number") setAnimSpeed(data.animSpeed);
+          if (typeof data.animEnabled === "boolean") setAnimEnabled(data.animEnabled);
+          onRestore(audioF, mp4F, data.lyrics);
+        } catch (err) {
+          alert("File proyek tidak valid: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    };
     const progressPercent = duration > 0 ? currentTime / duration * 100 : 0;
     let activeText = currentIndex >= 0 ? lyrics[currentIndex].text : "♪";
     if (effects.zeroEmoji && currentIndex >= 0) {
@@ -13447,6 +13701,13 @@
     }
     if (style.uppercase) {
       activeText = activeText.toUpperCase();
+    }
+    let fadingText = fadingIndex >= 0 && fadingIndex < lyrics.length ? lyrics[fadingIndex].text : "";
+    if (effects.zeroEmoji && fadingIndex >= 0) {
+      fadingText = removeEmojis(fadingText) || "";
+    }
+    if (style.uppercase && fadingText) {
+      fadingText = fadingText.toUpperCase();
     }
     const getAnimClass = () => {
       if (!animEnabled) return "";
@@ -13498,6 +13759,8 @@
         .animate-lyricFade { animation: lyricFade ${animSpeed}ms ease-out both; }
         .animate-lyricSlide { animation: lyricSlide ${animSpeed}ms cubic-bezier(.22,.68,.31,1.01) both; }
         .animate-lyricScale { animation: lyricScale ${animSpeed}ms cubic-bezier(.22,.68,.31,1.01) both; }
+        @keyframes lyricOut { 0% { opacity: 1; } 100% { opacity: 0; } }
+        .animate-lyricOut { animation: lyricOut ${Math.min(animSpeed, 300)}ms ease-in both; }
       ` }),
       effects.particles && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("canvas", { ref: canvasRef, className: "absolute inset-0 pointer-events-none z-[1]" }),
       /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "absolute top-0 left-0 right-0 flex items-center justify-between px-5 py-4 z-20", children: [
@@ -13851,7 +14114,10 @@
           )
         ] }) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "absolute inset-0 flex items-center justify-center px-[6vw] text-center z-5", style: { backgroundColor: style.bgColor }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: `${getAnimClass()} leading-snug max-w-[85vw]`, style: getTextStyle(), children: activeText }, animKey) }),
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "absolute inset-0 flex items-center justify-center px-[6vw] text-center z-10", style: { backgroundColor: style.bgColor }, children: [
+        animEnabled && fadingIndex >= 0 && fadingIndex !== currentIndex && fadingText && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "absolute leading-snug max-w-[85vw] animate-lyricOut", style: getTextStyle(), children: fadingText }, `out-${fadingIndex}-${animKey}`),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: `${getAnimClass()} relative leading-snug max-w-[85vw]`, style: getTextStyle(), children: activeText }, animKey)
+      ] }),
       /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "absolute bottom-0 left-0 right-0 z-20", children: [
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "w-full h-6 flex items-end cursor-pointer group", onClick: seek, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "w-full h-[3px] bg-[#1a1a1a] relative group-hover:h-[5px] transition-all", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "h-full bg-[#d4ff3f] transition-[width] duration-100 ease-linear", style: { width: `${progressPercent}%` } }) }) }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center justify-between px-5 py-3 bg-[#050505]/90 backdrop-blur-sm", children: [
@@ -13877,11 +14143,19 @@
             effects.zeroEmoji && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[9px] text-[#ff6b6b] bg-[#ff6b6b]/10 px-1.5 py-0.5 rounded", children: "🚫 emoji" })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center gap-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: downloadLRC, className: ctrlBtn, children: "📥 .lrc" }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-              "button",
-              {
-                onClick: () => onExportVideo(style, effects, offset),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: downloadLRC, className: ctrlBtn, children: "📥 .lrc" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: saveProject, className: ctrlBtn, title: "Simpan proyek ke file .json (audio + lirik + timing)", children: "💾 Simpan" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { className: ctrlBtn, title: "Muat proyek dari file .json", children: [
+            "📂 Muat",
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { ref: loadProjectRef, type: "file", accept: ".json,application/json", className: "hidden", onChange: (e) => {
+              if (e.target.files?.length) loadProject(e.target.files[0]);
+              e.target.value = "";
+            } })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "button",
+            {
+              onClick: () => onExportVideo(style, effects, offset),
                 className: "bg-transparent border border-[#d4ff3f] text-[#d4ff3f] font-mono text-[10px] tracking-wider uppercase px-3 py-1.5 cursor-pointer hover:bg-[#d4ff3f] hover:text-[#050505] transition-all",
                 children: "🎬 Export"
               }
@@ -13889,7 +14163,7 @@
           ] })
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("audio", { ref: audioRef, onTimeUpdate, onEnded: () => setPlaying(false) })
+      (getMediaKind(audioFile) === "video" ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("video", { ref: audioRef, onTimeUpdate, onEnded: () => setPlaying(false), playsInline: true, preload: "auto" }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("audio", { ref: audioRef, onTimeUpdate, onEnded: () => setPlaying(false), preload: "auto" }))
     ] });
   }
 
@@ -13909,6 +14183,7 @@
     const animFrameRef = (0, import_react4.useRef)(0);
     const chunksRef = (0, import_react4.useRef)([]);
     const particlesRef = (0, import_react4.useRef)([]);
+    const probedDurRef = (0, import_react4.useRef)(0);
     const [status, setStatus] = (0, import_react4.useState)("idle");
     const [progress, setProgress] = (0, import_react4.useState)(0);
     const [currentTimeStr, setCurrentTimeStr] = (0, import_react4.useState)("00:00");
@@ -13944,15 +14219,20 @@
     const [zeroEmoji, setZeroEmoji] = (0, import_react4.useState)(initEffects.zeroEmoji);
     const webCodecsSupported = typeof VideoEncoder !== "undefined";
     (0, import_react4.useEffect)(() => {
-      const audio = new Audio();
-      const url = URL.createObjectURL(audioFile);
-      audio.src = url;
-      audio.addEventListener("loadedmetadata", () => {
-        setAudioDuration(audio.duration);
-        setClipEnd(audio.duration);
-        setDurationStr(formatTime(audio.duration));
-        URL.revokeObjectURL(url);
+      let alive = true;
+      probedDurRef.current = 0;
+      probeMediaDuration(audioFile).then((d) => {
+        if (!alive) return;
+        probedDurRef.current = d;
+        if (d > 0) {
+          setAudioDuration(d);
+          setClipEnd(d);
+          setDurationStr(formatTime(d));
+        }
       });
+      return () => {
+        alive = false;
+      };
     }, [audioFile]);
     const getCanvasSize = () => {
       const baseSize = quality === "1080" ? 1080 : 720;
@@ -14080,7 +14360,8 @@
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext("2d");
-      const audio = new Audio();
+      const audio = getMediaKind(audioFile) === "video" ? document.createElement("video") : new Audio();
+      audio.preload = "auto";
       const audioUrl = URL.createObjectURL(audioFile);
       audio.src = audioUrl;
       audioRef.current = audio;
@@ -14088,7 +14369,8 @@
         audio.addEventListener("loadedmetadata", () => resolve(), { once: true });
       });
       const startTime = clipEnabled ? clipStart : 0;
-      const endTime = clipEnabled ? clipEnd : audio.duration;
+      const probedDur = probedDurRef.current;
+      const endTime = clipEnabled ? clipEnd : probedDur > 0 ? probedDur : audio.duration;
       const totalDuration = endTime - startTime;
       setDurationStr(formatTime(totalDuration));
       const audioContext = new AudioContext();
@@ -14507,6 +14789,7 @@
             aspectRatio,
             ")"
           ] }),
+          audioDuration > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[9px] text-[#d4ff3f]", children: "⏱ Durasi terdeteksi: " + formatTime(audioDuration) }),
           clipEnabled && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "font-mono text-[9px] text-[#d4ff3f]", children: [
             "✂️ Clip: ",
             formatTime(clipStart),
@@ -14630,6 +14913,12 @@
       setAudioFile(audio);
       setScreen("player");
     }, []);
+    const handleRestoreProject = (0, import_react5.useCallback)((audio, mp4, lyr) => {
+      setAudioFile(audio);
+      setMp4File(mp4);
+      setLyrics(lyr);
+      setScreen("player");
+    }, []);
     const handleExportVideo = (0, import_react5.useCallback)((style, effects, offset) => {
       setExportStyle(style);
       setExportEffects(effects);
@@ -14671,7 +14960,8 @@
               lyrics,
               mp4File,
               onExportVideo: handleExportVideo,
-              onBack: handleBack
+              onBack: handleBack,
+              onRestore: handleRestoreProject
             }
           ),
           screen === "export" && audioFile && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
