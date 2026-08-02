@@ -8,7 +8,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <script src="https://cdn.tailwindcss.com"></script>
     <title>LRC Subtitle Player &amp; Creator</title>
-    <!-- v1.2: probe durasi multi-strategi (element + seek-to-end + decode audio), export stop berdasarkan durasi live, tombol ukur ulang durasi, export subtitle .srt/.ass -->
+    <!-- v1.3: editor lirik & timing (edit teks, nudge, geser massal, sisip/hapus, undo), autosave sesi ke localStorage + banner lanjutkan,
+         kontrol playback (kecepatan, volume, lompat antar baris, shortcut baru), preview baris berikutnya,
+         export: background image + dim, posisi teks, watermark, frame rate 24/30/60, bitrate 1080p naik, toggle progress bar, ETA.
+         v1.2: probe durasi multi-strategi (element + seek-to-end + decode audio), export stop berdasarkan durasi live, ukur ulang durasi, export subtitle .srt/.ass -->
     <style>
       html, body {
         height: 100%;
@@ -12792,8 +12795,12 @@
   // src/components/SetupScreen.tsx
   var import_react = __toESM(require_react(), 1);
   var import_jsx_runtime = __toESM(require_jsx_runtime(), 1);
-  function SetupScreen({ onStartLRC, onStartTapSync, onStartSubtitleMode }) {
+  function SetupScreen({ onStartLRC, onStartTapSync, onStartSubtitleMode, onRestoreSession }) {
     const [mode, setMode] = (0, import_react.useState)("subtitle");
+    const [session, setSession] = (0, import_react.useState)(null);
+    (0, import_react.useEffect)(() => {
+      setSession(loadSession());
+    }, []);
     const [audioFile, setAudioFile] = (0, import_react.useState)(null);
     const [lrcText, setLrcText] = (0, import_react.useState)("");
     const [plainText, setPlainText] = (0, import_react.useState)("");
@@ -12860,8 +12867,49 @@
     const tabClass = (m) => `px-5 py-2.5 font-mono text-[11px] tracking-wider uppercase cursor-pointer transition-all duration-200 border-none ${mode === m ? "bg-[#d4ff3f] text-[#050505]" : "bg-[#0e0e0e] text-[#4a4a4a] hover:text-[#f5f5f0]"}`;
     const dzClass = (filled, dragging) => `w-[220px] h-[140px] border rounded-sm flex flex-col items-center justify-center gap-2 cursor-pointer font-mono text-xs transition-all duration-200 relative ${filled ? "border-[#d4ff3f] border-solid text-[#f5f5f0] bg-[#0e0e0e]" : dragging ? "border-[#d4ff3f] border-dashed text-[#d4ff3f] bg-[#0e0e0e]" : "border-[#1e1e1e] border-dashed text-[#4a4a4a] bg-[#0e0e0e] hover:border-[#d4ff3f] hover:text-[#d4ff3f]"}`;
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "absolute inset-0 flex flex-col items-center justify-center gap-7 z-20 p-6 text-center", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-mono text-xs tracking-[0.28em] uppercase text-[#d4ff3f]", children: "Lyric Sync Player" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "font-mono text-xs tracking-[0.28em] uppercase text-[#d4ff3f]", children: [
+        "Lyric Sync Player ",
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "text-[#4a4a4a]", children: "v1.3" })
+      ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { className: "text-[clamp(28px,5vw,44px)] font-bold tracking-tight", children: "Masukin lagu & lirik" }),
+      session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "flex items-center gap-3 border border-[#d4ff3f]/40 bg-[#d4ff3f]/5 rounded-sm px-4 py-2.5 max-w-[560px]", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "text-left", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase tracking-wider", children: "💾 Sesi terakhir ditemukan" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "font-mono text-[9px] text-[#4a4a4a] mt-0.5", children: [
+            session.lyrics.length,
+            " baris lirik",
+            session.audioName ? ` · ${session.audioName}` : "",
+            " · ",
+            timeAgo(session.savedAt),
+            " · upload ulang audionya buat lanjut"
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            onClick: () => {
+              if (!audioFile) {
+                alert("Pilih file audio dulu, baru lanjutin sesi. Lirik & timing-nya bakal dipulihin otomatis.");
+                return;
+              }
+              onRestoreSession(audioFile, mp4File, session);
+            },
+            className: "ml-auto shrink-0 bg-transparent border border-[#d4ff3f] text-[#d4ff3f] font-mono text-[10px] tracking-wider uppercase px-3 py-1.5 cursor-pointer hover:bg-[#d4ff3f] hover:text-[#050505] transition-all",
+            children: "Lanjutkan"
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            onClick: () => {
+              clearSession();
+              setSession(null);
+            },
+            className: "shrink-0 bg-transparent border border-[#1e1e1e] text-[#4a4a4a] font-mono text-[10px] tracking-wider uppercase px-2.5 py-1.5 cursor-pointer hover:border-[#ff6b6b] hover:text-[#ff6b6b] transition-all",
+            children: "✕"
+          }
+        )
+      ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "flex gap-[2px] bg-[#1e1e1e] rounded-sm overflow-hidden", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: tabClass("subtitle"), onClick: () => setMode("subtitle"), children: "🎬 Subtitle Mode" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: tabClass("lrc"), onClick: () => setMode("lrc"), children: "Punya .lrc" }),
@@ -13507,6 +13555,87 @@
       r.readAsDataURL(file);
     });
   }
+  var SESSION_KEY = "lyricSyncPlayer:session:v1";
+  function saveSession(data) {
+    try {
+      if (typeof localStorage === "undefined") return false;
+      const payload = { ...data, savedAt: Date.now() };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+  function loadSession() {
+    try {
+      if (typeof localStorage === "undefined") return null;
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.lyrics) || data.lyrics.length === 0) return null;
+      return data;
+    } catch (err) {
+      return null;
+    }
+  }
+  function clearSession() {
+    try {
+      if (typeof localStorage !== "undefined") localStorage.removeItem(SESSION_KEY);
+    } catch (err) {
+    }
+  }
+  function timeAgo(ts) {
+    if (!ts) return "";
+    const diff = Math.max(0, Date.now() - ts) / 1e3;
+    if (diff < 60) return "baru saja";
+    if (diff < 3600) return `${Math.floor(diff / 60)} menit lalu`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)} jam lalu`;
+    return `${Math.floor(diff / 86400)} hari lalu`;
+  }
+  function parseTimeInput(raw) {
+    if (typeof raw === "number") return isFinite(raw) && raw >= 0 ? raw : null;
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    const mmss = /^(\d{1,3}):(\d{1,2})(?:[.,](\d{1,3}))?$/.exec(s);
+    if (mmss) {
+      const m = parseInt(mmss[1], 10);
+      const sec = parseInt(mmss[2], 10);
+      const frac = mmss[3] ? parseInt(mmss[3].padEnd(3, "0"), 10) / 1e3 : 0;
+      const t = m * 60 + sec + frac;
+      return isFinite(t) && t >= 0 ? t : null;
+    }
+    const num = parseFloat(s.replace(",", "."));
+    return isFinite(num) && num >= 0 ? num : null;
+  }
+  function drawCoverImage(ctx, img, w, h) {
+    if (!img) return;
+    const iw = img.naturalWidth || img.videoWidth || img.width;
+    const ih = img.naturalHeight || img.videoHeight || img.height;
+    if (!iw || !ih) return;
+    const scale = Math.max(w / iw, h / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  }
+  function wrapLines(ctx, text, maxWidth) {
+    const paragraphs = String(text == null ? "" : text).split("\n");
+    const out = [];
+    for (const para of paragraphs) {
+      const words = para.split(" ");
+      let line = "";
+      for (const word of words) {
+        const testLine = line + (line ? " " : "") + word;
+        if (ctx.measureText(testLine).width > maxWidth && line) {
+          out.push(line);
+          line = word;
+        } else {
+          line = testLine;
+        }
+      }
+      out.push(line);
+    }
+    return out;
+  }
   function dataURLToFile(dataURL, name) {
     const m = /^data:([^;,]*);base64,(.*)$/s.exec(dataURL);
     if (!m) return null;
@@ -13523,13 +13652,198 @@
 
   // src/components/PlayerScreen.tsx
   var import_jsx_runtime3 = __toESM(require_jsx_runtime(), 1);
+  function LyricEditor({ lyrics, currentTime, onApply, onClose, onSeek }) {
+    const [rows, setRows] = (0, import_react3.useState)(
+      () => lyrics.map((l, i) => ({ id: `r${i}_${Math.random().toString(36).slice(2, 7)}`, time: l.time, text: l.text, timeStr: formatTimeWithMs2(l.time) }))
+    );
+    const [history, setHistory] = (0, import_react3.useState)([]);
+    const [filter, setFilter] = (0, import_react3.useState)("");
+    const [shiftMs, setShiftMs] = (0, import_react3.useState)(100);
+    const pushHistory = (0, import_react3.useCallback)((prev) => {
+      setHistory((h) => [...h.slice(-49), prev]);
+    }, []);
+    const mutate = (0, import_react3.useCallback)((fn) => {
+      setRows((prev) => {
+        pushHistory(prev);
+        return fn(prev);
+      });
+    }, [pushHistory]);
+    const undo = (0, import_react3.useCallback)(() => {
+      setHistory((h) => {
+        if (h.length === 0) return h;
+        const last = h[h.length - 1];
+        setRows(last);
+        return h.slice(0, -1);
+      });
+    }, []);
+    const setRowTime = (id, t) => mutate(
+      (prev) => prev.map((r) => r.id === id ? { ...r, time: Math.max(0, t), timeStr: formatTimeWithMs2(Math.max(0, t)) } : r)
+    );
+    const nudge = (id, delta) => {
+      const row = rows.find((r) => r.id === id);
+      if (row) setRowTime(id, Math.max(0, row.time + delta));
+    };
+    const setText = (id, text) => mutate((prev) => prev.map((r) => r.id === id ? { ...r, text } : r));
+    const removeRow = (id) => mutate((prev) => prev.filter((r) => r.id !== id));
+    const insertAfter = (id) => mutate((prev) => {
+      const idx = prev.findIndex((r) => r.id === id);
+      if (idx < 0) return prev;
+      const cur = prev[idx];
+      const next = prev[idx + 1];
+      const t = next ? (cur.time + next.time) / 2 : cur.time + 2;
+      const row = { id: `r${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, time: t, text: "(baris baru)", timeStr: formatTimeWithMs2(t) };
+      return [...prev.slice(0, idx + 1), row, ...prev.slice(idx + 1)];
+    });
+    const sortRows = () => mutate((prev) => [...prev].sort((a, b) => a.time - b.time));
+    const shiftAll = (deltaMs) => mutate(
+      (prev) => prev.map((r) => {
+        const t = Math.max(0, r.time + deltaMs / 1e3);
+        return { ...r, time: t, timeStr: formatTimeWithMs2(t) };
+      })
+    );
+    const distribute = () => mutate((prev) => {
+      if (prev.length < 3) return prev;
+      const sorted = [...prev].sort((a, b) => a.time - b.time);
+      const first = sorted[0].time;
+      const last = sorted[sorted.length - 1].time;
+      const step = (last - first) / (sorted.length - 1);
+      return sorted.map((r, i) => {
+        const t = first + step * i;
+        return { ...r, time: t, timeStr: formatTimeWithMs2(t) };
+      });
+    });
+    const apply = () => {
+      const cleaned = rows.map((r) => ({ time: Math.max(0, r.time), text: r.text })).filter((r) => r.text.trim().length > 0).sort((a, b) => a.time - b.time);
+      onApply(cleaned);
+      onClose();
+    };
+    const visible = filter.trim() ? rows.filter((r) => r.text.toLowerCase().includes(filter.trim().toLowerCase())) : rows;
+    const activeId = (() => {
+      let found = null;
+      const sorted = [...rows].sort((a, b) => a.time - b.time);
+      for (const r of sorted) {
+        if (r.time <= currentTime) found = r.id;
+        else break;
+      }
+      return found;
+    })();
+    const btn = "bg-transparent border border-[#1e1e1e] text-[#f5f5f0] font-mono text-[10px] tracking-wider uppercase px-2.5 py-1.5 cursor-pointer hover:border-[#d4ff3f] hover:text-[#d4ff3f] transition-all";
+    const miniBtn = "bg-transparent border border-[#1e1e1e] text-[#4a4a4a] font-mono text-[10px] w-6 h-6 leading-none flex items-center justify-center cursor-pointer hover:border-[#d4ff3f] hover:text-[#d4ff3f] transition-all rounded-sm shrink-0";
+    return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "absolute inset-0 z-40 bg-[#050505]/95 backdrop-blur-sm flex items-center justify-center p-4", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "w-full max-w-[820px] max-h-[88vh] flex flex-col bg-[#0a0a0a] border border-[#1e1e1e] rounded", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center justify-between px-4 py-3 border-b border-[#1e1e1e]", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "text-left", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[11px] tracking-[0.2em] uppercase text-[#d4ff3f]", children: "✏️ Editor Lirik & Timing" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "font-mono text-[9px] text-[#4a4a4a] mt-0.5", children: [
+            rows.length,
+            " baris · klik ⏱ buat set ke waktu lagu sekarang (",
+            formatTimeWithMs2(currentTime),
+            ")"
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex gap-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: undo, disabled: history.length === 0, className: `${btn} disabled:opacity-30 disabled:cursor-not-allowed`, children: "↩ Undo" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: onClose, className: btn, children: "✕ Tutup" })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-[#1e1e1e] bg-[#080808]", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          "input",
+          {
+            value: filter,
+            onChange: (e) => setFilter(e.target.value),
+            placeholder: "cari baris…",
+            className: "bg-[#0e0e0e] border border-[#1e1e1e] text-[#f5f5f0] font-mono text-[10px] px-2 py-1.5 w-[140px] focus:outline-none focus:border-[#d4ff3f]"
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: sortRows, className: btn, title: "Urutkan baris berdasarkan waktu", children: "⇅ Urutkan" }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: distribute, className: btn, title: "Ratakan jarak waktu antar baris", children: "≡ Ratakan" }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center gap-1 ml-auto", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => shiftAll(-shiftMs), className: btn, title: "Majukan semua baris", children: "« Geser" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "input",
+            {
+              type: "number",
+              value: shiftMs,
+              step: 50,
+              onChange: (e) => setShiftMs(+e.target.value || 0),
+              className: "w-[64px] bg-[#0e0e0e] border border-[#1e1e1e] text-[#f5f5f0] font-mono text-[10px] px-1.5 py-1.5 text-center focus:outline-none focus:border-[#d4ff3f]"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[9px] text-[#4a4a4a]", children: "ms" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => shiftAll(shiftMs), className: btn, title: "Mundurkan semua baris", children: "Geser »" })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "flex-1 overflow-y-auto px-3 py-2", children: visible.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[11px] text-[#4a4a4a] py-8", children: "Tidak ada baris yang cocok." }) : visible.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+        "div",
+        {
+          className: `flex items-center gap-1.5 px-1.5 py-1.5 rounded-sm border ${activeId === r.id ? "border-[#d4ff3f]/60 bg-[#d4ff3f]/5" : "border-transparent hover:bg-[#111]"}`,
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[9px] text-[#333] w-6 text-right shrink-0", children: i + 1 }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => onSeek(r.time), className: miniBtn, title: "Putar dari baris ini", children: "▶" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setRowTime(r.id, currentTime), className: miniBtn, title: "Set ke waktu lagu sekarang", children: "⏱" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => nudge(r.id, -0.1), className: miniBtn, title: "-0.1 detik", children: "−" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              "input",
+              {
+                value: r.timeStr,
+                onChange: (e) => setRows((prev) => prev.map((x) => x.id === r.id ? { ...x, timeStr: e.target.value } : x)),
+                onBlur: (e) => {
+                  const parsed = parseTimeInput(e.target.value);
+                  if (parsed === null) {
+                    setRows((prev) => prev.map((x) => x.id === r.id ? { ...x, timeStr: formatTimeWithMs2(x.time) } : x));
+                  } else {
+                    setRowTime(r.id, parsed);
+                  }
+                },
+                className: "w-[80px] bg-[#0e0e0e] border border-[#1e1e1e] text-[#d4ff3f] font-mono text-[10px] px-1 py-1 text-center focus:outline-none focus:border-[#d4ff3f] shrink-0"
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => nudge(r.id, 0.1), className: miniBtn, title: "+0.1 detik", children: "+" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              "input",
+              {
+                value: r.text,
+                onChange: (e) => setText(r.id, e.target.value),
+                className: "flex-1 min-w-0 bg-[#0e0e0e] border border-[#1e1e1e] text-[#f5f5f0] font-mono text-[11px] px-2 py-1 focus:outline-none focus:border-[#d4ff3f]"
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => insertAfter(r.id), className: miniBtn, title: "Sisipkan baris di bawah", children: "＋" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => removeRow(r.id), className: `${miniBtn} hover:border-[#ff6b6b] hover:text-[#ff6b6b]`, title: "Hapus baris", children: "🗑" })
+          ]
+        },
+        r.id
+      )) }),
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center justify-between gap-3 px-4 py-3 border-t border-[#1e1e1e]", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a] text-left", children: "Perubahan baru aktif setelah klik Terapkan." }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex gap-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: onClose, className: btn, children: "Batal" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "button",
+            {
+              onClick: apply,
+              className: "bg-transparent border border-[#d4ff3f] text-[#d4ff3f] font-mono text-[10px] tracking-wider uppercase px-4 py-1.5 cursor-pointer hover:bg-[#d4ff3f] hover:text-[#050505] transition-all",
+              children: "✓ Terapkan"
+            }
+          )
+        ] })
+      ] })
+    ] }) });
+  }
+  function formatTimeWithMs2(t) {
+    if (!isFinite(t) || t < 0) t = 0;
+    const m = Math.floor(t / 60).toString().padStart(2, "0");
+    const s = Math.floor(t % 60).toString().padStart(2, "0");
+    const ms = Math.round(t % 1 * 1e3).toString().padStart(3, "0");
+    return `${m}:${s}.${ms}`;
+  }
   function PlayerScreen({
     audioFile,
     lyrics,
     mp4File,
     onExportVideo,
     onBack,
-    onRestore
+    onRestore,
+    onUpdateLyrics
   }) {
     const audioRef = (0, import_react3.useRef)(null);
     const mp4Ref = (0, import_react3.useRef)(null);
@@ -13554,6 +13868,17 @@
     const [animType, setAnimType] = (0, import_react3.useState)("fade");
     const [animSpeed, setAnimSpeed] = (0, import_react3.useState)(300);
     const [offset, setOffset] = (0, import_react3.useState)(0);
+    const [showEditor, setShowEditor] = (0, import_react3.useState)(false);
+    const [playbackRate, setPlaybackRate] = (0, import_react3.useState)(1);
+    const [volume, setVolume] = (0, import_react3.useState)(1);
+    const [showNext, setShowNext] = (0, import_react3.useState)(true);
+    const [toast, setToast] = (0, import_react3.useState)("");
+    const toastTimerRef = (0, import_react3.useRef)(0);
+    const notify = (0, import_react3.useCallback)((msg) => {
+      setToast(msg);
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setToast(""), 2200);
+    }, []);
     (0, import_react3.useEffect)(() => {
       const audio = audioRef.current;
       if (!audio) return;
@@ -13662,6 +13987,33 @@
         window.removeEventListener("resize", resize);
       };
     }, [effects.particles, effects.particleCount, effects.particleColor]);
+    (0, import_react3.useEffect)(() => {
+      const audio = audioRef.current;
+      if (audio) audio.playbackRate = playbackRate;
+      const video = mp4Ref.current;
+      if (video) video.playbackRate = playbackRate;
+    }, [playbackRate, mp4Url]);
+    (0, import_react3.useEffect)(() => {
+      const audio = audioRef.current;
+      if (audio) audio.volume = volume;
+    }, [volume]);
+    (0, import_react3.useEffect)(() => {
+      if (!lyrics || lyrics.length === 0) return;
+      const t = setTimeout(() => {
+        saveSession({
+          audioName: audioFile?.name || "",
+          mp4Name: mp4File?.name || "",
+          lyrics,
+          offset,
+          style,
+          effects,
+          animType,
+          animSpeed,
+          animEnabled
+        });
+      }, 800);
+      return () => clearTimeout(t);
+    }, [lyrics, offset, style, effects, animType, animSpeed, animEnabled, audioFile, mp4File]);
     const onTimeUpdate = (0, import_react3.useCallback)(() => {
       const audio = audioRef.current;
       if (!audio) return;
@@ -13690,25 +14042,57 @@
         setPlaying(false);
       }
     };
+    const jumpToLyric = (0, import_react3.useCallback)((dir) => {
+      const a = audioRef.current;
+      if (!a || lyrics.length === 0) return;
+      const now = a.currentTime + offset / 1e3;
+      const sorted = [...lyrics].sort((x, y) => x.time - y.time);
+      let target = null;
+      if (dir > 0) {
+        target = sorted.find((l) => l.time > now + 0.05) || null;
+      } else {
+        const prev = sorted.filter((l) => l.time < now - 0.6);
+        target = prev.length ? prev[prev.length - 1] : sorted[0];
+      }
+      if (target) a.currentTime = Math.max(0, target.time - offset / 1e3);
+    }, [lyrics, offset]);
     (0, import_react3.useEffect)(() => {
       const handler = (e) => {
         if (e.repeat) return;
         const t = e.target;
         if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "BUTTON" || t.isContentEditable)) return;
+        if (showEditor && e.key !== "Escape") return;
+        const a = audioRef.current;
         if (e.code === "Space") {
           e.preventDefault();
           togglePlay();
         } else if (e.key === "ArrowRight") {
-          const a = audioRef.current;
           if (a) a.currentTime = Math.min((a.currentTime || 0) + 5, duration || a.duration || a.currentTime + 5);
         } else if (e.key === "ArrowLeft") {
-          const a = audioRef.current;
           if (a) a.currentTime = Math.max(0, (a.currentTime || 0) - 5);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          jumpToLyric(1);
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          jumpToLyric(-1);
+        } else if (e.key === "Escape") {
+          setShowEditor(false);
+        } else if (e.key === "e" || e.key === "E") {
+          setShowEditor((v) => !v);
+        } else if (e.key === "s" || e.key === "S") {
+          setShowSettings((v) => !v);
+        } else if (e.key === "[") {
+          setPlaybackRate((r) => Math.max(0.25, +(r - 0.25).toFixed(2)));
+        } else if (e.key === "]") {
+          setPlaybackRate((r) => Math.min(2, +(r + 0.25).toFixed(2)));
+        } else if (e.key === "0") {
+          if (a) a.currentTime = 0;
         }
       };
       window.addEventListener("keydown", handler);
       return () => window.removeEventListener("keydown", handler);
-    }, [duration]);
+    }, [duration, showEditor, jumpToLyric]);
     const seek = (e) => {
       const audio = audioRef.current;
       if (!audio || !duration) return;
@@ -13724,7 +14108,23 @@
       a.download = (audioFile.name.replace(/\.[^.]+$/, "") || "lirik") + ".lrc";
       a.click();
       URL.revokeObjectURL(a.href);
+      notify("File .lrc diunduh");
     };
+    const applyEditedLyrics = (0, import_react3.useCallback)((next) => {
+      if (typeof onUpdateLyrics === "function") onUpdateLyrics(next);
+      currentIndexRef.current = -1;
+      setCurrentIndex(-1);
+      setFadingIndex(-1);
+      setAnimKey((k) => k + 1);
+      notify(`Lirik diperbarui · ${next.length} baris`);
+    }, [onUpdateLyrics, notify]);
+    const seekTo = (0, import_react3.useCallback)((t) => {
+      const a = audioRef.current;
+      if (!a) return;
+      a.currentTime = Math.max(0, t - offset / 1e3);
+      if (a.paused) a.play().then(() => setPlaying(true)).catch(() => {
+      });
+    }, [offset]);
     const saveProject = async () => {
       try {
         const audioData = await fileToDataURL(audioFile);
@@ -13748,6 +14148,7 @@
         a.download = (audioFile.name.replace(/\.[^.]+$/, "") || "proyek") + "_proyek.json";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
+        notify("Proyek tersimpan ke file .json");
       } catch (err) {
         alert("Gagal menyimpan proyek: " + err.message);
       }
@@ -13787,6 +14188,11 @@
     }
     if (style.uppercase) {
       activeText = activeText.toUpperCase();
+    }
+    let nextText = currentIndex + 1 < lyrics.length && currentIndex + 1 >= 0 ? lyrics[currentIndex + 1].text : "";
+    if (nextText) {
+      if (effects.zeroEmoji) nextText = removeEmojis(nextText);
+      nextText = nextText ? `↓ ${nextText}` : "";
     }
     let fadingText = fadingIndex >= 0 && fadingIndex < lyrics.length ? lyrics[fadingIndex].text : "";
     if (effects.zeroEmoji && fadingIndex >= 0) {
@@ -13855,10 +14261,22 @@
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "text-[#d4ff3f]", children: audioFile.name })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex gap-2", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowSettings(!showSettings), className: showSettings ? ctrlBtnActive : ctrlBtn, children: "⚙ Settings" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowEditor(true), className: showEditor ? ctrlBtnActive : ctrlBtn, title: "Edit teks & timing lirik (E)", children: "✏️ Edit Lirik" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowSettings(!showSettings), className: showSettings ? ctrlBtnActive : ctrlBtn, title: "Style, efek, timing (S)", children: "⚙ Settings" }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: onBack, className: ctrlBtn, children: "← Back" })
         ] })
       ] }),
+      toast && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "absolute top-16 left-1/2 -translate-x-1/2 z-40 font-mono text-[10px] tracking-wider uppercase bg-[#d4ff3f] text-[#050505] px-3 py-1.5 rounded-sm shadow-lg", children: toast }),
+      showEditor && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+        LyricEditor,
+        {
+          lyrics,
+          currentTime,
+          onApply: applyEditedLyrics,
+          onClose: () => setShowEditor(false),
+          onSeek: seekTo
+        }
+      ),
       mp4File && mp4Url && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "absolute top-14 right-5 z-20", children: [
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a] mb-1 tracking-wider uppercase", children: "📹 Reference" }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("video", { ref: mp4Ref, className: "w-[220px] rounded border border-[#1e1e1e] bg-black", muted: true, playsInline: true, preload: "auto" })
@@ -14197,12 +14615,28 @@
               className: "mt-2 font-mono text-[9px] text-[#4a4a4a] underline cursor-pointer bg-transparent border-none hover:text-[#d4ff3f]",
               children: "Reset ke 0"
             }
-          )
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center justify-between pt-3 mt-3 border-t border-[#1e1e1e]", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "text-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#f5f5f0] uppercase", children: "Preview baris berikutnya" }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a]", children: "Tampil samar di bawah lirik aktif" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowNext(!showNext), className: toggleBtn(showNext), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: toggleKnob(showNext) }) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "pt-3 mt-3 border-t border-[#1e1e1e] text-left space-y-1", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase tracking-wider mb-1.5", children: "⌨ Shortcut" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a]", children: "SPASI · play/pause" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a]", children: "← / → · mundur / maju 5 dtk" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a]", children: "↑ / ↓ · lompat antar baris lirik" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a]", children: "E · editor lirik · S · settings" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a]", children: "[ / ] · kecepatan · 0 · ke awal" })
+          ] })
         ] }) })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "absolute inset-0 flex items-center justify-center px-[6vw] text-center z-10", style: { backgroundColor: style.bgColor }, children: [
         animEnabled && fadingIndex >= 0 && fadingIndex !== currentIndex && fadingText && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "absolute leading-snug max-w-[85vw] animate-lyricOut", style: getTextStyle(), children: fadingText }, `out-${fadingIndex}-${animKey}`),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: `${getAnimClass()} relative leading-snug max-w-[85vw]`, style: getTextStyle(), children: activeText }, animKey)
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: `${getAnimClass()} relative leading-snug max-w-[85vw]`, style: getTextStyle(), children: activeText }, animKey),
+        showNext && nextText && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "absolute bottom-[14vh] left-0 right-0 px-[6vw] font-mono text-[clamp(10px,1.3vw,14px)] text-[#4a4a4a] truncate pointer-events-none", children: nextText })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "absolute bottom-0 left-0 right-0 z-20", children: [
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "w-full h-6 flex items-end cursor-pointer group", onClick: seek, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "w-full h-[3px] bg-[#1a1a1a] relative group-hover:h-[5px] transition-all", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "h-full bg-[#d4ff3f] transition-[width] duration-100 ease-linear", style: { width: `${progressPercent}%` } }) }) }),
@@ -14226,7 +14660,30 @@
               offset,
               "ms"
             ] }),
-            effects.zeroEmoji && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[9px] text-[#ff6b6b] bg-[#ff6b6b]/10 px-1.5 py-0.5 rounded", children: "🚫 emoji" })
+            effects.zeroEmoji && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[9px] text-[#ff6b6b] bg-[#ff6b6b]/10 px-1.5 py-0.5 rounded", children: "🚫 emoji" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center gap-1", title: "Kecepatan putar ( [ / ] )", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setPlaybackRate((r) => Math.max(0.25, +(r - 0.25).toFixed(2))), className: "bg-transparent border border-[#1e1e1e] text-[#4a4a4a] font-mono text-[10px] w-5 h-5 leading-none cursor-pointer hover:border-[#d4ff3f] hover:text-[#d4ff3f] transition-all rounded-sm", children: "−" }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: `font-mono text-[9px] px-1 ${playbackRate !== 1 ? "text-[#d4ff3f]" : "text-[#4a4a4a]"}`, children: [
+                playbackRate,
+                "×"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setPlaybackRate((r) => Math.min(2, +(r + 0.25).toFixed(2))), className: "bg-transparent border border-[#1e1e1e] text-[#4a4a4a] font-mono text-[10px] w-5 h-5 leading-none cursor-pointer hover:border-[#d4ff3f] hover:text-[#d4ff3f] transition-all rounded-sm", children: "+" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "hidden sm:flex items-center gap-1", title: "Volume", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#4a4a4a]", children: volume === 0 ? "🔇" : "🔊" }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                "input",
+                {
+                  type: "range",
+                  min: 0,
+                  max: 1,
+                  step: 0.05,
+                  value: volume,
+                  onChange: (e) => setVolume(+e.target.value),
+                  className: "w-[70px] accent-[#d4ff3f]"
+                }
+              )
+            ] })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center gap-2", children: [
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: downloadLRC, className: ctrlBtn, children: "📥 .lrc" }),
@@ -14304,6 +14761,36 @@
     const [glowIntensity] = (0, import_react4.useState)(initEffects.glowIntensity);
     const [zeroEmoji, setZeroEmoji] = (0, import_react4.useState)(initEffects.zeroEmoji);
     const webCodecsSupported = typeof VideoEncoder !== "undefined";
+    const [bgImageFile, setBgImageFile] = (0, import_react4.useState)(null);
+    const [bgDim, setBgDim] = (0, import_react4.useState)(45);
+    const bgImgRef = (0, import_react4.useRef)(null);
+    const [bgReady, setBgReady] = (0, import_react4.useState)(0);
+    const [watermark, setWatermark] = (0, import_react4.useState)("");
+    const [watermarkPos, setWatermarkPos] = (0, import_react4.useState)("br");
+    const [textPos, setTextPos] = (0, import_react4.useState)("middle");
+    const [showProgressBar, setShowProgressBar] = (0, import_react4.useState)(true);
+    const [fps, setFps] = (0, import_react4.useState)(30);
+    const [etaStr, setEtaStr] = (0, import_react4.useState)("");
+    const startedAtRef = (0, import_react4.useRef)(0);
+    (0, import_react4.useEffect)(() => {
+      if (!bgImageFile) {
+        bgImgRef.current = null;
+        setBgReady((n) => n + 1);
+        return;
+      }
+      const url = URL.createObjectURL(bgImageFile);
+      const img = new Image();
+      img.onload = () => {
+        bgImgRef.current = img;
+        setBgReady((n) => n + 1);
+      };
+      img.onerror = () => {
+        bgImgRef.current = null;
+        setBgReady((n) => n + 1);
+      };
+      img.src = url;
+      return () => URL.revokeObjectURL(url);
+    }, [bgImageFile]);
     (0, import_react4.useEffect)(() => {
       let alive = true;
       probedDurRef.current = 0;
@@ -14324,25 +14811,6 @@
       const baseSize = quality === "1080" ? 1080 : 720;
       return getAspectRatioDimensions(aspectRatio, baseSize);
     };
-    function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
-      const words = text.split(" ");
-      let line = "";
-      const lines = [];
-      for (const word of words) {
-        const testLine = line + (line ? " " : "") + word;
-        if (ctx.measureText(testLine).width > maxWidth && line) {
-          lines.push(line);
-          line = word;
-        } else {
-          line = testLine;
-        }
-      }
-      lines.push(line);
-      const startY = y - (lines.length - 1) * lineHeight / 2;
-      for (let i = 0; i < lines.length; i++) {
-        ctx.fillText(lines[i], x, startY + i * lineHeight);
-      }
-    }
     const buildFont = (0, import_react4.useCallback)((size, isBold, isItalic, family) => {
       let f = "";
       if (isItalic) f += "italic ";
@@ -14354,6 +14822,13 @@
       (ctx, currentTime, w, h, totalDuration) => {
         ctx.fillStyle = bgColor;
         ctx.fillRect(0, 0, w, h);
+        if (bgImgRef.current) {
+          drawCoverImage(ctx, bgImgRef.current, w, h);
+          if (bgDim > 0) {
+            ctx.fillStyle = `rgba(0,0,0,${Math.min(1, bgDim / 100)})`;
+            ctx.fillRect(0, 0, w, h);
+          }
+        }
         if (particles) {
           if (particlesRef.current.length < 30) {
             particlesRef.current = Array.from({ length: 30 }, () => createParticle(w, h));
@@ -14383,36 +14858,61 @@
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.letterSpacing = `${letterSpacing * scale}px`;
+        const anchorY = textPos === "top" ? h * 0.22 : textPos === "bottom" ? h * 0.78 : h / 2;
         if (idx >= 0) {
           let text = lyrics[idx].text;
           if (zeroEmoji) text = removeEmojis(text) || "♪";
           if (uppercase) text = text.toUpperCase();
+          const maxWidth = w * 0.85;
+          const lineHeight = Math.round(fs * 1.3);
+          const linesArr = wrapLines(ctx, text, maxWidth);
+          const startY = anchorY - (linesArr.length - 1) * lineHeight / 2;
           if (outline) {
             ctx.strokeStyle = outlineColor;
             ctx.lineWidth = outlineWidth * scale;
             ctx.lineJoin = "round";
-            wrapText(ctx, text, w / 2, h / 2, w * 0.85, Math.round(fs * 1.3));
-            ctx.strokeText(text, w / 2, h / 2);
+            linesArr.forEach((ln, i) => ctx.strokeText(ln, w / 2, startY + i * lineHeight));
           }
           ctx.fillStyle = fontColor;
-          wrapText(ctx, text, w / 2, h / 2, w * 0.85, Math.round(fs * 1.3));
+          linesArr.forEach((ln, i) => ctx.fillText(ln, w / 2, startY + i * lineHeight));
           if (underline) {
-            const textWidth = ctx.measureText(text).width;
-            ctx.beginPath();
-            ctx.moveTo(w / 2 - textWidth / 2, h / 2 + fs * 0.6);
-            ctx.lineTo(w / 2 + textWidth / 2, h / 2 + fs * 0.6);
             ctx.strokeStyle = fontColor;
             ctx.lineWidth = 2 * scale;
-            ctx.stroke();
+            linesArr.forEach((ln, i) => {
+              const tw = ctx.measureText(ln).width;
+              const y = startY + i * lineHeight + fs * 0.6;
+              ctx.beginPath();
+              ctx.moveTo(w / 2 - tw / 2, y);
+              ctx.lineTo(w / 2 + tw / 2, y);
+              ctx.stroke();
+            });
           }
         } else {
           ctx.fillStyle = fontColor;
-          ctx.fillText("♪", w / 2, h / 2);
+          ctx.fillText("♪", w / 2, anchorY);
         }
         ctx.shadowColor = "transparent";
         ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        if (watermark && watermark.trim()) {
+          const wmSize = Math.round(14 * scale);
+          ctx.font = `${wmSize}px "IBM Plex Mono", monospace`;
+          ctx.letterSpacing = "0px";
+          ctx.globalAlpha = 0.65;
+          ctx.fillStyle = fontColor;
+          const pad = Math.round(18 * scale);
+          const barPad = showProgressBar ? Math.round(10 * scale) : 0;
+          const isTop = watermarkPos === "tl" || watermarkPos === "tr";
+          const isLeft = watermarkPos === "tl" || watermarkPos === "bl";
+          ctx.textAlign = isLeft ? "left" : "right";
+          ctx.textBaseline = isTop ? "top" : "bottom";
+          ctx.fillText(watermark.trim(), isLeft ? pad : w - pad, isTop ? pad : h - pad - barPad);
+          ctx.globalAlpha = 1;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+        }
         const dur = totalDuration || (audioRef.current?.duration || 0);
-        if (dur > 0) {
+        if (dur > 0 && showProgressBar) {
           const effectiveDur = clipEnabled ? clipEnd - clipStart : dur;
           const effectiveTime = clipEnabled ? currentTime - clipStart : currentTime;
           const pct = Math.max(0, Math.min(1, effectiveTime / effectiveDur));
@@ -14423,7 +14923,7 @@
           ctx.fillRect(0, h - barH, w * pct, barH);
         }
       },
-      [lyrics, fontSize, fontColor, bgColor, bold, italic, underline, uppercase, outline, outlineColor, outlineWidth, letterSpacing, fontFamily, offset, quality, buildFont, particles, particleColor, glow, glowColor, glowIntensity, zeroEmoji, clipEnabled, clipStart, clipEnd]
+      [lyrics, fontSize, fontColor, bgColor, bold, italic, underline, uppercase, outline, outlineColor, outlineWidth, letterSpacing, fontFamily, offset, quality, buildFont, particles, particleColor, glow, glowColor, glowIntensity, zeroEmoji, clipEnabled, clipStart, clipEnd, textPos, watermark, watermarkPos, showProgressBar, bgDim, bgReady]
     );
     (0, import_react4.useEffect)(() => {
       if (!showPreview || !canvasRef.current) return;
@@ -14434,8 +14934,9 @@
       const ctx = canvas.getContext("2d");
       const previewTime = clipEnabled ? clipStart + (clipEnd - clipStart) / 2 : lyrics.length > 0 ? lyrics[Math.floor(lyrics.length / 2)].time : 0;
       particlesRef.current = [];
-      drawFrame(ctx, previewTime, w, h);
-    }, [showPreview, aspectRatio, quality, fontSize, fontColor, bgColor, bold, italic, underline, uppercase, outline, outlineColor, letterSpacing, fontFamily, particles, particleColor, glow, glowColor, drawFrame, lyrics, clipEnabled, clipStart, clipEnd]);
+      const previewDur = clipEnabled ? Math.max(0, clipEnd - clipStart) : audioDuration;
+      drawFrame(ctx, previewTime, w, h, previewDur > 0 ? previewDur : 0);
+    }, [showPreview, aspectRatio, quality, fontSize, fontColor, bgColor, bold, italic, underline, uppercase, outline, outlineColor, letterSpacing, fontFamily, particles, particleColor, glow, glowColor, drawFrame, lyrics, clipEnabled, clipStart, clipEnd, textPos, watermark, watermarkPos, showProgressBar, bgDim, bgReady, audioDuration]);
     const startExport = async () => {
       if (!canvasRef.current) return;
       setStatus("recording");
@@ -14468,7 +14969,7 @@
       const dest = audioContext.createMediaStreamDestination();
       source.connect(dest);
       source.connect(audioContext.destination);
-      const canvasStream = canvas.captureStream(30);
+      const canvasStream = canvas.captureStream(fps);
       const combinedStream = new MediaStream([
         ...canvasStream.getVideoTracks(),
         ...dest.stream.getAudioTracks()
@@ -14500,7 +15001,8 @@
       }
       setDownloadExt(ext);
       chunksRef.current = [];
-      const recorder = new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 5e6, audioBitsPerSecond: 192e3 });
+      const videoBits = quality === "1080" ? 8e6 : 5e6;
+      const recorder = new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: videoBits, audioBitsPerSecond: 192e3 });
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
@@ -14545,6 +15047,10 @@
           const denom = stopAt - startTime;
           setProgress(denom > 0 ? Math.round(elapsed / denom * 100) : 0);
           setCurrentTimeStr(formatTime(elapsed));
+          if (denom > 0 && elapsed > 0.5) {
+            const remaining = Math.max(0, (denom - elapsed) / (audio.playbackRate || 1));
+            setEtaStr(`sisa ~${formatTime(remaining)}`);
+          }
           animFrameRef.current = requestAnimationFrame(renderLoop);
         }
       };
@@ -14703,6 +15209,76 @@
                 }
               )
             ] })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full border border-[#1e1e1e] rounded p-3 bg-[#0a0a0a] space-y-3", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "🎨 Tampilan Video" }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a]", children: "Background, posisi teks, watermark, fps" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "grid grid-cols-2 gap-3", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("label", { className: "font-mono text-[9px] text-[#4a4a4a] uppercase tracking-wider block mb-1", children: "Background image" }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "block w-full border border-dashed border-[#1e1e1e] rounded px-2 py-2 cursor-pointer hover:border-[#d4ff3f] transition-all", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[9px] text-[#f5f5f0] truncate block", children: bgImageFile ? bgImageFile.name : "klik buat pilih gambar" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("input", { type: "file", accept: "image/*", className: "hidden", onChange: (e) => setBgImageFile(e.target.files?.[0] || null) })
+              ] }),
+              bgImageFile && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "mt-1.5", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex items-center justify-between", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "font-mono text-[9px] text-[#4a4a4a]", children: [
+                    "Gelapin: ",
+                    bgDim,
+                    "%"
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setBgImageFile(null), className: "font-mono text-[9px] text-[#4a4a4a] underline bg-transparent border-none cursor-pointer hover:text-[#ff6b6b]", children: "hapus" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("input", { type: "range", min: 0, max: 90, value: bgDim, onChange: (e) => setBgDim(+e.target.value), className: "w-full accent-[#d4ff3f]" })
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("label", { className: "font-mono text-[9px] text-[#4a4a4a] uppercase tracking-wider block mb-1", children: "Posisi teks" }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex gap-1", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setTextPos("top"), className: `flex-1 py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${textPos === "top" ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "Atas" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setTextPos("middle"), className: `flex-1 py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${textPos === "middle" ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "Tengah" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setTextPos("bottom"), className: `flex-1 py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${textPos === "bottom" ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "Bawah" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("label", { className: "font-mono text-[9px] text-[#4a4a4a] uppercase tracking-wider block mb-1 mt-2", children: "Frame rate" }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex gap-1", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setFps(24), className: `flex-1 py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${fps === 24 ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "24" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setFps(30), className: `flex-1 py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${fps === 30 ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "30" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setFps(60), className: `flex-1 py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${fps === 60 ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "60" })
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "grid grid-cols-2 gap-3", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("label", { className: "font-mono text-[9px] text-[#4a4a4a] uppercase tracking-wider block mb-1", children: "Watermark / kredit" }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                "input",
+                {
+                  value: watermark,
+                  onChange: (e) => setWatermark(e.target.value),
+                  placeholder: "@namakamu",
+                  className: "w-full bg-[#0e0e0e] border border-[#1e1e1e] text-[#f5f5f0] font-mono text-[10px] px-2 py-1.5 focus:outline-none focus:border-[#d4ff3f]"
+                }
+              )
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("label", { className: "font-mono text-[9px] text-[#4a4a4a] uppercase tracking-wider block mb-1", children: "Posisi watermark" }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "grid grid-cols-4 gap-1", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setWatermarkPos("tl"), className: `py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${watermarkPos === "tl" ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "↖" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setWatermarkPos("tr"), className: `py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${watermarkPos === "tr" ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "↗" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setWatermarkPos("bl"), className: `py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${watermarkPos === "bl" ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "↙" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setWatermarkPos("br"), className: `py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${watermarkPos === "br" ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "↘" })
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex items-center justify-between pt-2 border-t border-[#1e1e1e]", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#f5f5f0]", children: "Progress bar di video" }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a]", children: "Garis hijau tipis di bawah frame" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setShowProgressBar(!showProgressBar), className: toggleBtn(showProgressBar), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: toggleKnob(showProgressBar) }) })
           ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full border border-[#1e1e1e] rounded p-3 bg-[#0a0a0a]", children: [
@@ -15135,6 +15711,16 @@
     const handleBackToPlayer = (0, import_react5.useCallback)(() => {
       setScreen("player");
     }, []);
+    const handleUpdateLyrics = (0, import_react5.useCallback)((next) => {
+      setLyrics([...next].sort((a, b) => a.time - b.time));
+    }, []);
+    const handleRestoreSession = (0, import_react5.useCallback)((audio, mp4, session) => {
+      if (!audio || !session || !Array.isArray(session.lyrics)) return;
+      setAudioFile(audio);
+      setMp4File(mp4 || null);
+      setLyrics([...session.lyrics].sort((a, b) => a.time - b.time));
+      setScreen("player");
+    }, []);
     return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
       "div",
       {
@@ -15146,7 +15732,8 @@
             {
               onStartLRC: handleStartLRC,
               onStartTapSync: handleStartTapSync,
-              onStartSubtitleMode: handleSubtitleMode
+              onStartSubtitleMode: handleSubtitleMode,
+              onRestoreSession: handleRestoreSession
             }
           ),
           screen === "tapSync" && audioFile && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
@@ -15165,7 +15752,8 @@
               mp4File,
               onExportVideo: handleExportVideo,
               onBack: handleBack,
-              onRestore: handleRestoreProject
+              onRestore: handleRestoreProject,
+              onUpdateLyrics: handleUpdateLyrics
             }
           ),
           screen === "export" && audioFile && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
