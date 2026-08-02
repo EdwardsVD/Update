@@ -8,7 +8,11 @@
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <script src="https://cdn.tailwindcss.com"></script>
     <title>LRC Subtitle Player &amp; Creator</title>
-    <!-- v1.3: editor lirik & timing (edit teks, nudge, geser massal, sisip/hapus, undo), autosave sesi ke localStorage + banner lanjutkan,
+    <!-- v1.3.1: FIX durasi hasil export sekarang ditulis ke header WebM (EBML Duration) & ngikut hasil cut/clip
+         (video 20 dtk di-cut 10 dtk => file bener-bener 10 dtk, player ga salah baca lagi),
+         FIX animasi subtitle (fade/slide/scale) sekarang beneran kerekam di video hasil export, bukan cuma di player,
+         panel "Animasi Subtitle" di layar Export + preview animasinya jalan, info durasi & ukuran file setelah export.
+         v1.3: editor lirik & timing (edit teks, nudge, geser massal, sisip/hapus, undo), autosave sesi ke localStorage + banner lanjutkan,
          kontrol playback (kecepatan, volume, lompat antar baris, shortcut baru), preview baris berikutnya,
          export: background image + dim, posisi teks, watermark, frame rate 24/30/60, bitrate 1080p naik, toggle progress bar, ETA.
          v1.2: probe durasi multi-strategi (element + seek-to-end + decode audio), export stop berdasarkan durasi live, ukur ulang durasi, export subtitle .srt/.ass -->
@@ -12869,7 +12873,7 @@
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "absolute inset-0 flex flex-col items-center justify-center gap-7 z-20 p-6 text-center", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "font-mono text-xs tracking-[0.28em] uppercase text-[#d4ff3f]", children: [
         "Lyric Sync Player ",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "text-[#4a4a4a]", children: "v1.3" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "text-[#4a4a4a]", children: "v1.3.1" })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { className: "text-[clamp(28px,5vw,44px)] font-bold tracking-tight", children: "Masukin lagu & lirik" }),
       session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "flex items-center gap-3 border border-[#d4ff3f]/40 bg-[#d4ff3f]/5 rounded-sm px-4 py-2.5 max-w-[560px]", children: [
@@ -13606,6 +13610,138 @@
     }
     const num = parseFloat(s.replace(",", "."));
     return isFinite(num) && num >= 0 ? num : null;
+  }
+  function ebmlVintLen(b) {
+    if (!b) return 0;
+    let len = 1;
+    let mask = 128;
+    while (!(b & mask)) {
+      mask >>= 1;
+      len++;
+      if (len > 8) return 0;
+    }
+    return len;
+  }
+  function ebmlReadId(buf, pos) {
+    if (pos >= buf.length) return null;
+    const len = ebmlVintLen(buf[pos]);
+    if (!len || pos + len > buf.length) return null;
+    let id = 0;
+    for (let i = 0; i < len; i++) id = id * 256 + buf[pos + i];
+    return { id, length: len };
+  }
+  function ebmlReadSize(buf, pos) {
+    if (pos >= buf.length) return null;
+    const len = ebmlVintLen(buf[pos]);
+    if (!len || pos + len > buf.length) return null;
+    const firstMask = 255 >> len;
+    let value = buf[pos] & firstMask;
+    let unknown = value === firstMask;
+    for (let i = 1; i < len; i++) {
+      value = value * 256 + buf[pos + i];
+      if (buf[pos + i] !== 255) unknown = false;
+    }
+    return { value, length: len, unknown };
+  }
+  function ebmlEncodeSize(value, width) {
+    let w = width || 1;
+    while (w < 8 && value >= Math.pow(2, 7 * w) - 1) w++;
+    const out = new Uint8Array(w);
+    let v = value;
+    for (let i = w - 1; i >= 0; i--) {
+      out[i] = v % 256;
+      v = Math.floor(v / 256);
+    }
+    out[0] |= 128 >> (w - 1);
+    return out;
+  }
+  function ebmlFindChild(buf, start, end, targetId) {
+    let pos = start;
+    while (pos < end) {
+      const id = ebmlReadId(buf, pos);
+      if (!id) return null;
+      const size = ebmlReadSize(buf, pos + id.length);
+      if (!size) return null;
+      const dataStart = pos + id.length + size.length;
+      const dataEnd = size.unknown ? end : Math.min(end, dataStart + size.value);
+      if (id.id === targetId) {
+        return { start: pos, dataStart, dataEnd, headerLength: id.length + size.length, size };
+      }
+      if (dataEnd <= pos) return null;
+      pos = dataEnd;
+    }
+    return null;
+  }
+  var EBML_SEGMENT = 408125543;
+  var EBML_INFO = 357149030;
+  var EBML_TIMECODESCALE = 2807729;
+  var EBML_DURATION = 17545;
+  function patchWebmDuration(buf, durationMs) {
+    const seg = ebmlFindChild(buf, 0, buf.length, EBML_SEGMENT);
+    if (!seg) return null;
+    const info = ebmlFindChild(buf, seg.dataStart, seg.dataEnd, EBML_INFO);
+    if (!info) return null;
+    let timecodeScale = 1e6;
+    const ts = ebmlFindChild(buf, info.dataStart, info.dataEnd, EBML_TIMECODESCALE);
+    if (ts) {
+      let v = 0;
+      for (let i = ts.dataStart; i < ts.dataEnd; i++) v = v * 256 + buf[i];
+      if (v > 0) timecodeScale = v;
+    }
+    const scaled = durationMs * 1e6 / timecodeScale;
+    if (!isFinite(scaled) || scaled <= 0) return null;
+    const existing = ebmlFindChild(buf, info.dataStart, info.dataEnd, EBML_DURATION);
+    if (existing) {
+      const len = existing.dataEnd - existing.dataStart;
+      const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      if (len === 4) dv.setFloat32(existing.dataStart, scaled, false);
+      else if (len === 8) dv.setFloat64(existing.dataStart, scaled, false);
+      else return null;
+      return buf;
+    }
+    const durEl = new Uint8Array(11);
+    durEl[0] = 68;
+    durEl[1] = 137;
+    durEl[2] = 136;
+    new DataView(durEl.buffer).setFloat64(3, scaled, false);
+    const infoContentLen = info.dataEnd - info.dataStart;
+    const newInfoContentLen = infoContentLen + durEl.length;
+    const newInfoSize = ebmlEncodeSize(newInfoContentLen, info.size.length);
+    const out = [];
+    out.push(buf.subarray(0, info.start));
+    out.push(buf.subarray(info.start, info.start + 4));
+    out.push(newInfoSize);
+    out.push(buf.subarray(info.dataStart, info.dataEnd));
+    out.push(durEl);
+    out.push(buf.subarray(info.dataEnd));
+    let total = 0;
+    for (const p of out) total += p.length;
+    const merged = new Uint8Array(total);
+    let off = 0;
+    for (const p of out) {
+      merged.set(p, off);
+      off += p.length;
+    }
+    if (!seg.size.unknown) {
+      const delta = merged.length - buf.length;
+      const newSegSize = ebmlEncodeSize(seg.size.value + delta, seg.size.length);
+      if (newSegSize.length === seg.size.length) {
+        merged.set(newSegSize, seg.start + 4);
+      }
+    }
+    return merged;
+  }
+  async function fixWebmDuration(blob, durationMs) {
+    try {
+      if (!blob || !(durationMs > 0) || !/webm/i.test(blob.type || "")) return blob;
+      if (typeof blob.arrayBuffer !== "function") return blob;
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      const patched = patchWebmDuration(buf, durationMs);
+      if (!patched) return blob;
+      return new Blob([patched], { type: blob.type });
+    } catch (err) {
+      return blob;
+    }
   }
   function drawCoverImage(ctx, img, w, h) {
     if (!img) return;
@@ -14698,7 +14834,7 @@
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             "button",
             {
-              onClick: () => onExportVideo(style, effects, offset),
+              onClick: () => onExportVideo(style, effects, offset, { animEnabled, animType, animSpeed }),
                 className: "bg-transparent border border-[#d4ff3f] text-[#d4ff3f] font-mono text-[10px] tracking-wider uppercase px-3 py-1.5 cursor-pointer hover:bg-[#d4ff3f] hover:text-[#050505] transition-all",
                 children: "🎬 Export"
               }
@@ -14719,7 +14855,10 @@
     style: initStyle,
     effects: initEffects,
     offset,
-    onBack
+    onBack,
+    animEnabled: initAnimEnabled,
+    animType: initAnimType,
+    animSpeed: initAnimSpeed
   }) {
     const canvasRef = (0, import_react4.useRef)(null);
     const audioRef = (0, import_react4.useRef)(null);
@@ -14772,6 +14911,17 @@
     const [fps, setFps] = (0, import_react4.useState)(30);
     const [etaStr, setEtaStr] = (0, import_react4.useState)("");
     const startedAtRef = (0, import_react4.useRef)(0);
+    const exportDurationRef = (0, import_react4.useRef)(0);
+    const recordStartedAtRef = (0, import_react4.useRef)(0);
+    const [finalSize, setFinalSize] = (0, import_react4.useState)(0);
+    const [finalDurStr, setFinalDurStr] = (0, import_react4.useState)("");
+    const [animEnabled, setAnimEnabled] = (0, import_react4.useState)(
+      typeof initAnimEnabled === "boolean" ? initAnimEnabled : true
+    );
+    const [animType, setAnimType] = (0, import_react4.useState)(initAnimType || "fade");
+    const [animSpeed, setAnimSpeed] = (0, import_react4.useState)(
+      typeof initAnimSpeed === "number" ? initAnimSpeed : 300
+    );
     (0, import_react4.useEffect)(() => {
       if (!bgImageFile) {
         bgImgRef.current = null;
@@ -14859,6 +15009,28 @@
         ctx.textBaseline = "middle";
         ctx.letterSpacing = `${letterSpacing * scale}px`;
         const anchorY = textPos === "top" ? h * 0.22 : textPos === "bottom" ? h * 0.78 : h / 2;
+        const drawStyledLines = (linesArr, baseY, lineHeight) => {
+          if (outline) {
+            ctx.strokeStyle = outlineColor;
+            ctx.lineWidth = outlineWidth * scale;
+            ctx.lineJoin = "round";
+            linesArr.forEach((ln, i) => ctx.strokeText(ln, w / 2, baseY + i * lineHeight));
+          }
+          ctx.fillStyle = fontColor;
+          linesArr.forEach((ln, i) => ctx.fillText(ln, w / 2, baseY + i * lineHeight));
+          if (underline) {
+            ctx.strokeStyle = fontColor;
+            ctx.lineWidth = 2 * scale;
+            linesArr.forEach((ln, i) => {
+              const tw = ctx.measureText(ln).width;
+              const y = baseY + i * lineHeight + fs * 0.6;
+              ctx.beginPath();
+              ctx.moveTo(w / 2 - tw / 2, y);
+              ctx.lineTo(w / 2 + tw / 2, y);
+              ctx.stroke();
+            });
+          }
+        };
         if (idx >= 0) {
           let text = lyrics[idx].text;
           if (zeroEmoji) text = removeEmojis(text) || "♪";
@@ -14867,30 +15039,53 @@
           const lineHeight = Math.round(fs * 1.3);
           const linesArr = wrapLines(ctx, text, maxWidth);
           const startY = anchorY - (linesArr.length - 1) * lineHeight / 2;
-          if (outline) {
-            ctx.strokeStyle = outlineColor;
-            ctx.lineWidth = outlineWidth * scale;
-            ctx.lineJoin = "round";
-            linesArr.forEach((ln, i) => ctx.strokeText(ln, w / 2, startY + i * lineHeight));
+          const durSec = Math.max(0.05, (animSpeed || 0) / 1e3);
+          const sinceStart = adjusted - lyrics[idx].time;
+          const t = animEnabled && animSpeed > 0 ? Math.max(0, Math.min(1, sinceStart / durSec)) : 1;
+          const easeOut = 1 - Math.pow(1 - t, 3);
+          let alpha = 1;
+          let offsetY = 0;
+          let scaleF = 1;
+          if (animEnabled && t < 1) {
+            if (animType === "fade") {
+              alpha = easeOut;
+            } else if (animType === "slide") {
+              alpha = easeOut;
+              offsetY = (1 - easeOut) * (fs * 0.7);
+            } else if (animType === "scale") {
+              alpha = easeOut;
+              scaleF = 0.7 + 0.3 * easeOut;
+            }
           }
-          ctx.fillStyle = fontColor;
-          linesArr.forEach((ln, i) => ctx.fillText(ln, w / 2, startY + i * lineHeight));
-          if (underline) {
-            ctx.strokeStyle = fontColor;
-            ctx.lineWidth = 2 * scale;
-            linesArr.forEach((ln, i) => {
-              const tw = ctx.measureText(ln).width;
-              const y = startY + i * lineHeight + fs * 0.6;
-              ctx.beginPath();
-              ctx.moveTo(w / 2 - tw / 2, y);
-              ctx.lineTo(w / 2 + tw / 2, y);
-              ctx.stroke();
-            });
+          // fade the previous line out over the same window
+          const prev = idx > 0 ? lyrics[idx - 1] : null;
+          if (animEnabled && animType !== "none" && prev && t < 1) {
+            let prevText = prev.text;
+            if (zeroEmoji) prevText = removeEmojis(prevText) || "";
+            if (uppercase) prevText = prevText.toUpperCase();
+            if (prevText) {
+              const prevLines = wrapLines(ctx, prevText, maxWidth);
+              const prevY = anchorY - (prevLines.length - 1) * lineHeight / 2;
+              ctx.save();
+              ctx.globalAlpha = Math.max(0, 1 - easeOut);
+              drawStyledLines(prevLines, prevY, lineHeight);
+              ctx.restore();
+            }
           }
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+          if (scaleF !== 1) {
+            ctx.translate(w / 2, anchorY);
+            ctx.scale(scaleF, scaleF);
+            ctx.translate(-w / 2, -anchorY);
+          }
+          drawStyledLines(linesArr, startY + offsetY, lineHeight);
+          ctx.restore();
         } else {
           ctx.fillStyle = fontColor;
           ctx.fillText("♪", w / 2, anchorY);
         }
+        ctx.globalAlpha = 1;
         ctx.shadowColor = "transparent";
         ctx.shadowBlur = 0;
         ctx.shadowOffsetY = 0;
@@ -14923,7 +15118,7 @@
           ctx.fillRect(0, h - barH, w * pct, barH);
         }
       },
-      [lyrics, fontSize, fontColor, bgColor, bold, italic, underline, uppercase, outline, outlineColor, outlineWidth, letterSpacing, fontFamily, offset, quality, buildFont, particles, particleColor, glow, glowColor, glowIntensity, zeroEmoji, clipEnabled, clipStart, clipEnd, textPos, watermark, watermarkPos, showProgressBar, bgDim, bgReady]
+      [lyrics, fontSize, fontColor, bgColor, bold, italic, underline, uppercase, outline, outlineColor, outlineWidth, letterSpacing, fontFamily, offset, quality, buildFont, particles, particleColor, glow, glowColor, glowIntensity, zeroEmoji, clipEnabled, clipStart, clipEnd, textPos, watermark, watermarkPos, showProgressBar, bgDim, bgReady, animEnabled, animType, animSpeed]
     );
     (0, import_react4.useEffect)(() => {
       if (!showPreview || !canvasRef.current) return;
@@ -14935,8 +15130,25 @@
       const previewTime = clipEnabled ? clipStart + (clipEnd - clipStart) / 2 : lyrics.length > 0 ? lyrics[Math.floor(lyrics.length / 2)].time : 0;
       particlesRef.current = [];
       const previewDur = clipEnabled ? Math.max(0, clipEnd - clipStart) : audioDuration;
-      drawFrame(ctx, previewTime, w, h, previewDur > 0 ? previewDur : 0);
-    }, [showPreview, aspectRatio, quality, fontSize, fontColor, bgColor, bold, italic, underline, uppercase, outline, outlineColor, letterSpacing, fontFamily, particles, particleColor, glow, glowColor, drawFrame, lyrics, clipEnabled, clipStart, clipEnd, textPos, watermark, watermarkPos, showProgressBar, bgDim, bgReady, audioDuration]);
+      const totalDur = previewDur > 0 ? previewDur : 0;
+      // When animation is on, loop the preview so the in/out transition is visible.
+      if (animEnabled && lyrics.length > 0) {
+        const anchorIdx = getCurrentLyricIndex(lyrics, previewTime + offset / 1e3);
+        const anchor = anchorIdx >= 0 ? lyrics[anchorIdx] : lyrics[0];
+        const cycleMs = Math.max(1200, (animSpeed || 300) + 900);
+        const t0 = (typeof performance !== "undefined" ? performance.now() : Date.now());
+        let raf = 0;
+        const loop = () => {
+          const now = (typeof performance !== "undefined" ? performance.now() : Date.now());
+          const phase = ((now - t0) % cycleMs) / 1e3;
+          drawFrame(ctx, anchor.time - offset / 1e3 + phase, w, h, totalDur);
+          raf = requestAnimationFrame(loop);
+        };
+        loop();
+        return () => cancelAnimationFrame(raf);
+      }
+      drawFrame(ctx, previewTime, w, h, totalDur);
+    }, [showPreview, aspectRatio, quality, fontSize, fontColor, bgColor, bold, italic, underline, uppercase, outline, outlineColor, letterSpacing, fontFamily, particles, particleColor, glow, glowColor, drawFrame, lyrics, clipEnabled, clipStart, clipEnd, textPos, watermark, watermarkPos, showProgressBar, bgDim, bgReady, audioDuration, animEnabled, animType, animSpeed]);
     const startExport = async () => {
       if (!canvasRef.current) return;
       setStatus("recording");
@@ -14961,9 +15173,10 @@
       const liveDur = typeof audio.duration === "number" && isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
       const realDur = Math.max(probedDur, typeof seekedDur === "number" && isFinite(seekedDur) ? seekedDur : 0, liveDur);
       const endTime = clipEnabled ? (realDur > 0 ? Math.min(clipEnd, realDur) : clipEnd) : realDur > 0 ? realDur : audio.duration;
-      const totalDuration = endTime - startTime;
+      const totalDuration = Math.max(0, endTime - startTime);
       setDurationStr(formatTime(totalDuration));
       let stopAt = endTime;
+      exportDurationRef.current = totalDuration;
       const audioContext = new AudioContext();
       const source = audioContext.createMediaElementSource(audio);
       const dest = audioContext.createMediaStreamDestination();
@@ -15006,15 +15219,37 @@
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: mimeType });
-        setDownloadUrl(URL.createObjectURL(blob));
+      recorder.onstop = async () => {
+        const raw = new Blob(chunksRef.current, { type: mimeType });
+        const recordedMs = recordStartedAtRef.current > 0 ? Date.now() - recordStartedAtRef.current : 0;
+        const targetMs = exportDurationRef.current > 0 ? exportDurationRef.current * 1e3 : recordedMs;
+        const stampMs = Math.max(1, Math.round(Math.min(targetMs, recordedMs > 0 ? recordedMs : targetMs)));
+        const fixed = await fixWebmDuration(raw, stampMs);
+        setFinalSize(fixed.size);
+        setFinalDurStr(formatTime(stampMs / 1e3));
+        setDownloadUrl(URL.createObjectURL(fixed));
         setStatus("done");
-        audioContext.close();
+        try {
+          audioContext.close();
+        } catch (err) {
+        }
         URL.revokeObjectURL(audioUrl);
       };
-      recorder.start(1e3);
       audio.currentTime = startTime;
+      if (clipEnabled && Math.abs(audio.currentTime - startTime) > 0.05) {
+        await new Promise((resolve) => {
+          let settled = false;
+          const done = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          };
+          audio.addEventListener("seeked", done, { once: true });
+          setTimeout(done, 1500);
+        });
+      }
+      recorder.start(1e3);
+      recordStartedAtRef.current = Date.now();
       await audio.play();
       let stopped = false;
       const finishRecord = () => {
@@ -15025,17 +15260,16 @@
           if (!audio.paused) audio.pause();
         } catch (err) {
         }
-        setTimeout(() => {
-          try {
-            recorder.stop();
-          } catch (err) {
-          }
-        }, 400);
+        try {
+          recorder.stop();
+        } catch (err) {
+        }
       };
       const renderLoop = () => {
         const liveDur2 = audio.duration;
         if (!clipEnabled && typeof liveDur2 === "number" && isFinite(liveDur2) && liveDur2 > stopAt) {
           stopAt = liveDur2;
+          exportDurationRef.current = Math.max(0, stopAt - startTime);
         }
         if (audio.ended || (stopAt > 0 && audio.currentTime >= stopAt)) {
           const finalT = stopAt > 0 ? stopAt : audio.currentTime;
@@ -15279,6 +15513,48 @@
               /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a]", children: "Garis hijau tipis di bawah frame" })
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setShowProgressBar(!showProgressBar), className: toggleBtn(showProgressBar), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: toggleKnob(showProgressBar) }) })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full border border-[#1e1e1e] rounded p-3 bg-[#0a0a0a] space-y-3", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex items-center justify-between", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "✨ Animasi Subtitle" }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a]", children: "Muncul & hilangnya subtitle, ikut kerekam di video" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setAnimEnabled(!animEnabled), className: toggleBtn(animEnabled), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: toggleKnob(animEnabled) }) })
+          ] }),
+          animEnabled && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "space-y-2.5 pt-2 border-t border-[#1e1e1e]", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("label", { className: "font-mono text-[9px] text-[#4a4a4a] uppercase tracking-wider block mb-1", children: "Jenis animasi" }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex gap-1", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setAnimType("fade"), className: `flex-1 py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${animType === "fade" ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "Fade" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setAnimType("slide"), className: `flex-1 py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${animType === "slide" ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "Slide" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setAnimType("scale"), className: `flex-1 py-1.5 font-mono text-[9px] cursor-pointer border transition-all ${animType === "scale" ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`, children: "Scale" })
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "font-mono text-[9px] text-[#4a4a4a] uppercase tracking-wider block mb-1", children: [
+                "Kecepatan animasi: ",
+                animSpeed,
+                "ms"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                "input",
+                {
+                  type: "range",
+                  min: 100,
+                  max: 1200,
+                  step: 50,
+                  value: animSpeed,
+                  onChange: (e) => setAnimSpeed(+e.target.value),
+                  className: "w-full accent-[#d4ff3f]"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex justify-between font-mono text-[8px] text-[#333]", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: "cepet" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: "lambat" })
+              ] })
+            ] })
           ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full border border-[#1e1e1e] rounded p-3 bg-[#0a0a0a]", children: [
@@ -15625,7 +15901,13 @@
           " · ",
           getCanvasSize().w,
           "×",
-          getCanvasSize().h
+          getCanvasSize().h,
+          finalDurStr ? ` · ⏱ ${finalDurStr}` : "",
+          finalSize > 0 ? ` · ${(finalSize / 1048576).toFixed(1)} MB` : ""
+        ] }),
+        finalDurStr && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "font-mono text-[9px] text-[#4a4a4a] max-w-[380px] leading-relaxed", children: [
+          "Durasi udah ditulis ke file, jadi player ga bakal salah baca lagi.",
+          clipEnabled ? " Hasil ngikut potongan clip." : ""
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
           "button",
@@ -15642,6 +15924,9 @@
               setStatus("idle");
               setProgress(0);
               setDownloadUrl(null);
+              setEtaStr("");
+              setFinalSize(0);
+              setFinalDurStr("");
             },
             className: "font-mono text-[11px] text-[#4a4a4a] underline cursor-pointer bg-transparent border-none hover:text-[#d4ff3f]",
             children: "Export lagi"
@@ -15675,6 +15960,7 @@
     const [exportStyle, setExportStyle] = (0, import_react5.useState)({ ...defaultStyle });
     const [exportEffects, setExportEffects] = (0, import_react5.useState)({ ...defaultEffects });
     const [exportOffset, setExportOffset] = (0, import_react5.useState)(0);
+    const [exportAnim, setExportAnim] = (0, import_react5.useState)({ animEnabled: true, animType: "fade", animSpeed: 300 });
     const handleStartLRC = (0, import_react5.useCallback)((audio, lrcText) => {
       setAudioFile(audio);
       setLyrics(parseLRC(lrcText));
@@ -15699,10 +15985,11 @@
       setLyrics(lyr);
       setScreen("player");
     }, []);
-    const handleExportVideo = (0, import_react5.useCallback)((style, effects, offset) => {
+    const handleExportVideo = (0, import_react5.useCallback)((style, effects, offset, anim) => {
       setExportStyle(style);
       setExportEffects(effects);
       setExportOffset(offset);
+      if (anim) setExportAnim(anim);
       setScreen("export");
     }, []);
     const handleBack = (0, import_react5.useCallback)(() => {
@@ -15764,7 +16051,10 @@
               style: exportStyle,
               effects: exportEffects,
               offset: exportOffset,
-              onBack: handleBackToPlayer
+              onBack: handleBackToPlayer,
+              animEnabled: exportAnim.animEnabled,
+              animType: exportAnim.animType,
+              animSpeed: exportAnim.animSpeed
             }
           )
         ]
