@@ -8,7 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <script src="https://cdn.tailwindcss.com"></script>
     <title>LRC Subtitle Player &amp; Creator</title>
-    <!-- v1.1: fix durasi MP4 (probe pakai <video> element + fallback seekable), fix animasi subtitle (crossfade), undo tap di TapSync, simpan/muat proyek .json, shortcut keyboard, tampil durasi terdeteksi saat upload -->
+    <!-- v1.2: probe durasi multi-strategi (element + seek-to-end + decode audio), export stop berdasarkan durasi live, tombol ukur ulang durasi, export subtitle .srt/.ass -->
     <style>
       html, body {
         height: 100%;
@@ -13109,7 +13109,13 @@
       audio.preload = "auto";
       audio.src = URL.createObjectURL(audioFile);
       audioRef.current = audio;
-      audio.play().catch(() => {
+      forceRealDuration(audio, 2500).then((d) => {
+        try {
+          audio.currentTime = 0;
+        } catch (err) {
+        }
+        audio.play().catch(() => {
+        });
       });
       const resume = () => {
         if (audio.paused) audio.play().catch(() => {
@@ -13364,6 +13370,36 @@
     if (/^video\//.test(type) || /\.(mp4|m4v|mov|webm|mkv|avi|ogv|mpg|mpeg|3gp|3g2|ts|mts|flv|wmv)$/.test(name)) return "video";
     return "audio";
   }
+  function forceRealDuration(el, timeoutMs) {
+    return new Promise((resolve) => {
+      if (!el) {
+        resolve(0);
+        return;
+      }
+      let done = false;
+      const t = setTimeout(() => {
+        if (done) return;
+        done = true;
+        resolve(typeof el.currentTime === "number" && isFinite(el.currentTime) ? el.currentTime : 0);
+      }, timeoutMs || 2e3);
+      try {
+        el.currentTime = 1e9;
+      } catch (err) {
+        if (!done) {
+          done = true;
+          clearTimeout(t);
+          resolve(0);
+        }
+        return;
+      }
+      el.addEventListener("seeked", () => {
+        if (done) return;
+        done = true;
+        clearTimeout(t);
+        resolve(typeof el.currentTime === "number" && isFinite(el.currentTime) ? el.currentTime : 0);
+      }, { once: true });
+    });
+  }
   function probeMediaDuration(file) {
     return new Promise((resolve) => {
       if (!file) {
@@ -13374,6 +13410,7 @@
       const el = isVideo ? document.createElement("video") : new Audio();
       el.preload = "metadata";
       const url = URL.createObjectURL(file);
+      let best = 0;
       let settled = false;
       let timer = null;
       const finish = (d) => {
@@ -13383,43 +13420,82 @@
         URL.revokeObjectURL(url);
         resolve(typeof d === "number" && isFinite(d) && d > 0 ? d : 0);
       };
-      const read = () => {
-        const d = el.duration;
-        if (typeof d === "number" && isFinite(d) && d > 0) {
-          finish(d);
-          return true;
-        }
-        return false;
+      const consider = (d) => {
+        if (typeof d === "number" && isFinite(d) && d > best) best = d;
+        return best;
       };
+      const readEl = () => consider(el.duration);
       const readSeekable = () => {
         try {
           const s = el.seekable;
-          if (s && s.length > 0) {
-            const end = s.end(s.length - 1);
-            if (typeof end === "number" && isFinite(end) && end > 0) {
-              finish(end);
-              return true;
-            }
-          }
+          if (s && s.length > 0) return consider(s.end(s.length - 1));
         } catch (err) {
         }
-        return false;
+        return 0;
       };
-      el.addEventListener("loadedmetadata", () => {
-        if (!read()) readSeekable();
-      });
-      el.addEventListener("durationchange", () => {
-        if (!read()) readSeekable();
-      });
+      const onData = () => {
+        readEl();
+        readSeekable();
+      };
+      const probeDecode = () => {
+        return new Promise((res) => {
+          try {
+            if (typeof AudioContext === "undefined" || !file.arrayBuffer) {
+              res(0);
+              return;
+            }
+            if (file.size > 80 * 1024 * 1024) {
+              res(0);
+              return;
+            }
+            const ac = new AudioContext();
+            file.arrayBuffer().then((buf) => {
+              ac.decodeAudioData(buf).then((buffer) => {
+                const d = buffer.duration;
+                try {
+                  ac.close();
+                } catch (err) {
+                }
+                res(typeof d === "number" && isFinite(d) && d > 0 ? d : 0);
+              }).catch(() => {
+                try {
+                  ac.close();
+                } catch (err) {
+                }
+                res(0);
+              });
+            }).catch(() => {
+              try {
+                ac.close();
+              } catch (err) {
+              }
+              res(0);
+            });
+          } catch (err) {
+            res(0);
+          }
+        });
+      };
+      const finalize = async () => {
+        onData();
+        const seeked = await forceRealDuration(el, 2500);
+        onData();
+        if (typeof seeked === "number" && isFinite(seeked) && seeked > 0) consider(seeked);
+        const dec = await probeDecode();
+        if (dec > best) best = dec;
+        finish(best > 0 ? best : 0);
+      };
+      el.addEventListener("loadedmetadata", onData);
+      el.addEventListener("durationchange", onData);
       el.addEventListener("loadeddata", () => {
-        if (!read()) readSeekable();
+        onData();
+        finalize();
       });
-      el.addEventListener("error", () => finish(0));
+      el.addEventListener("error", () => finish(best > 0 ? best : 0));
       el.src = url;
       el.load();
       timer = setTimeout(() => {
-        if (!read()) readSeekable();
-        finish(0);
+        finalize();
       }, 8e3);
     });
   }
@@ -13485,7 +13561,17 @@
       audio.preload = "auto";
       audio.src = url;
       setPlaying(true);
-      audio.play().catch(() => setPlaying(false));
+      forceRealDuration(audio, 2500).then((d) => {
+        try {
+          audio.currentTime = 0;
+        } catch (err) {
+        }
+        if (d > 0) {
+          realDurRef.current = d;
+          setDuration((prev) => Math.max(prev, d));
+        }
+        audio.play().catch(() => setPlaying(false));
+      });
       probeMediaDuration(audioFile).then((d) => {
         if (d > 0) {
           realDurRef.current = d;
@@ -14370,9 +14456,13 @@
       });
       const startTime = clipEnabled ? clipStart : 0;
       const probedDur = probedDurRef.current;
-      const endTime = clipEnabled ? clipEnd : probedDur > 0 ? probedDur : audio.duration;
+      const seekedDur = await forceRealDuration(audio, 2500);
+      const liveDur = typeof audio.duration === "number" && isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+      const realDur = Math.max(probedDur, typeof seekedDur === "number" && isFinite(seekedDur) ? seekedDur : 0, liveDur);
+      const endTime = clipEnabled ? (realDur > 0 ? Math.min(clipEnd, realDur) : clipEnd) : realDur > 0 ? realDur : audio.duration;
       const totalDuration = endTime - startTime;
       setDurationStr(formatTime(totalDuration));
+      let stopAt = endTime;
       const audioContext = new AudioContext();
       const source = audioContext.createMediaElementSource(audio);
       const dest = audioContext.createMediaStreamDestination();
@@ -14424,25 +14514,42 @@
       recorder.start(1e3);
       audio.currentTime = startTime;
       await audio.play();
+      let stopped = false;
+      const finishRecord = () => {
+        if (stopped) return;
+        stopped = true;
+        cancelAnimationFrame(animFrameRef.current);
+        try {
+          if (!audio.paused) audio.pause();
+        } catch (err) {
+        }
+        setTimeout(() => {
+          try {
+            recorder.stop();
+          } catch (err) {
+          }
+        }, 400);
+      };
       const renderLoop = () => {
-        if (!audio.paused && !audio.ended && audio.currentTime < endTime) {
-          drawFrame(ctx, audio.currentTime, w, h, endTime);
+        const liveDur2 = audio.duration;
+        if (!clipEnabled && typeof liveDur2 === "number" && isFinite(liveDur2) && liveDur2 > stopAt) {
+          stopAt = liveDur2;
+        }
+        if (audio.ended || (stopAt > 0 && audio.currentTime >= stopAt)) {
+          const finalT = stopAt > 0 ? stopAt : audio.currentTime;
+          drawFrame(ctx, Math.min(audio.currentTime, finalT), w, h, finalT);
+          finishRecord();
+        } else {
+          drawFrame(ctx, audio.currentTime, w, h, stopAt);
           const elapsed = audio.currentTime - startTime;
-          setProgress(Math.round(elapsed / totalDuration * 100));
+          const denom = stopAt - startTime;
+          setProgress(denom > 0 ? Math.round(elapsed / denom * 100) : 0);
           setCurrentTimeStr(formatTime(elapsed));
           animFrameRef.current = requestAnimationFrame(renderLoop);
-        } else if (audio.currentTime >= endTime) {
-          audio.pause();
-          cancelAnimationFrame(animFrameRef.current);
-          drawFrame(ctx, endTime, w, h, endTime);
-          setTimeout(() => recorder.stop(), 500);
         }
       };
       renderLoop();
-      audio.addEventListener("ended", () => {
-        cancelAnimationFrame(animFrameRef.current);
-        setTimeout(() => recorder.stop(), 500);
-      });
+      audio.addEventListener("ended", finishRecord);
     };
     const downloadVideo = () => {
       if (!downloadUrl) return;
@@ -14451,6 +14558,63 @@
       a.href = downloadUrl;
       a.download = (audioFile.name.replace(/\.[^.]+$/, "") || "video") + clipSuffix + `_subtitle.${downloadExt}`;
       a.click();
+    };
+    const remeasure = () => {
+      setDurationStr("00:00");
+      setAudioDuration(0);
+      probeMediaDuration(audioFile).then((d) => {
+        if (d > 0) {
+          probedDurRef.current = d;
+          setAudioDuration(d);
+          setClipEnd(d);
+          setDurationStr(formatTime(d));
+        } else {
+          alert("Gagal mengukur durasi. Coba lagi.");
+        }
+      });
+    };
+    const downloadSubtitle = (fmt) => {
+      const adjusted = [...lyrics].sort((a, b) => a.time - b.time).map((l) => ({ ...l, time: Math.max(0, l.time + offset / 1e3) }));
+      let content = "";
+      if (fmt === "lrc") {
+        content = toLRC(adjusted);
+      } else if (fmt === "srt") {
+        const srtT = (t) => {
+          const h = Math.floor(t / 3600);
+          const m = Math.floor(t % 3600 / 60);
+          const s = Math.floor(t % 60);
+          const ms = Math.floor(t % 1 * 1e3);
+          return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},${String(ms).padStart(3, "0")}`;
+        };
+        content = adjusted.map((l, i) => {
+          const end = adjusted[i + 1] ? adjusted[i + 1].time : l.time + 3;
+          return `${i + 1}\n${srtT(l.time)} --> ${srtT(end)}\n${l.text}\n`;
+        }).join("\n");
+      } else if (fmt === "ass") {
+        const { w, h } = getCanvasSize();
+        const hexToAss = (hex) => {
+          const c = (hex || "#ffffff").replace("#", "");
+          return "&H" + (c.length === 6 ? c.slice(4, 6) + c.slice(2, 4) + c.slice(0, 2) : "FFFFFF");
+        };
+        const assT = (t) => {
+          const h2 = Math.floor(t / 3600);
+          const m = Math.floor(t % 3600 / 60);
+          const s = Math.floor(t % 60);
+          const cs = Math.floor(t % 1 * 100);
+          return `${h2}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(cs).padStart(2, "0")}`;
+        };
+        const header = `[Script Info]\nScriptType: v4.00+\nPlayResX: ${w}\nPlayResY: ${h}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,${fontFamily},${fontSize},${hexToAss(fontColor)},&H000000FF,&H00000000,&H64000000,${bold ? -1 : 0},${italic ? -1 : 0},${underline ? -1 : 0},0,100,100,0,0,1,2,0,2,40,40,40,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
+        content = header + adjusted.map((l, i) => {
+          const end = adjusted[i + 1] ? adjusted[i + 1].time : l.time + 3;
+          return `Dialogue: 0,${assT(l.time)},${assT(end)},Default,,0,0,0,,${l.text.replace(/\n/g, "\\N")}`;
+        }).join("\n");
+      }
+      const blob = new Blob([content], { type: "text/plain" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = (audioFile.name.replace(/\.[^.]+$/, "") || "subtitle") + "." + fmt;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
     };
     const selectClass = "w-full bg-[#0e0e0e] border border-[#1e1e1e] text-[#f5f5f0] font-mono text-xs p-2 mt-1 focus:outline-none focus:border-[#d4ff3f]";
     const toggleBtn = (active) => `w-10 h-5 rounded-full relative transition-all cursor-pointer ${active ? "bg-[#d4ff3f]" : "bg-[#1e1e1e]"}`;
@@ -14475,6 +14639,17 @@
         onClick: () => setAspectRatio(ratio),
         className: `px-3 py-1.5 font-mono text-[10px] cursor-pointer border transition-all ${aspectRatio === ratio ? "bg-[#d4ff3f] text-[#050505] border-[#d4ff3f]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`,
         children: label
+      }
+    );
+    const subBtn = (fmt, label, desc) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+      "button",
+      {
+        onClick: () => downloadSubtitle(fmt),
+        className: "flex-1 p-2 border border-[#1e1e1e] rounded text-left hover:border-[#d4ff3f] transition-all cursor-pointer",
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[10px] text-[#f5f5f0]", children: label }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a]", children: desc })
+        ]
       }
     );
     return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "absolute inset-0 flex flex-col items-center justify-start gap-3 z-30 bg-[#050505] p-5 text-center overflow-y-auto pt-14", children: [
@@ -14763,6 +14938,14 @@
             /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#f5f5f0]", children: "💡 Glow" })
           ] })
         ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("label", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase tracking-wider block mb-1.5", children: "📄 Export Subtitle" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex gap-1.5", children: [
+            subBtn("lrc", ".lrc", "LRC (lagu)"),
+            subBtn("srt", ".srt", "SRT (editor video)"),
+            subBtn("ass", ".ass", "ASS (styling)")
+          ] })
+        ] }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
           "button",
           {
@@ -14790,6 +14973,27 @@
             ")"
           ] }),
           audioDuration > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[9px] text-[#d4ff3f]", children: "⏱ Durasi terdeteksi: " + formatTime(audioDuration) }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex gap-2 justify-center", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              "button",
+              {
+                onClick: remeasure,
+                className: "bg-transparent border border-[#1e1e1e] text-[#4a4a4a] font-mono text-[9px] tracking-wider uppercase px-2.5 py-1 cursor-pointer hover:border-[#d4ff3f] hover:text-[#d4ff3f] transition-all",
+                children: "🔄 Ukur ulang durasi"
+              }
+            ),
+            clipEnabled && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              "button",
+              {
+                onClick: () => {
+                  setClipStart(0);
+                  setClipEnd(audioDuration || probedDurRef.current || 0);
+                },
+                className: "bg-transparent border border-[#1e1e1e] text-[#4a4a4a] font-mono text-[9px] tracking-wider uppercase px-2.5 py-1 cursor-pointer hover:border-[#d4ff3f] hover:text-[#d4ff3f] transition-all",
+                children: "⏰ Set ke durasi penuh"
+              }
+            )
+          ] }),
           clipEnabled && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "font-mono text-[9px] text-[#d4ff3f]", children: [
             "✂️ Clip: ",
             formatTime(clipStart),
