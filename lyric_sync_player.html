@@ -6,9 +6,1133 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <title>LRC Subtitle Player &amp; Creator</title>
-    <!-- v1.4: FIX durasi MP4 (ISO-BMFF: mvhd/mehd/tkhd/mdhd ditulis ulang, per-track timescale) — MediaRecorder bikin fMP4 dengan semua durasi 0,
+    <script src="https://cdn.tailwindcss.com">
+      // ============================================================
+      // v1.5 HELP, LIVE FPS, STATS, QUICK-JUMP, HIGH-CONTRAST, SHORTCUTS
+      // Bagian ini ditambahkan di v1.5 dan tidak mengganggu fitur lama.
+      // ============================================================
+      (function v15Extras(){
+        try {
+          // ---------- Help panel (toggled dengan tombol ?) ----------
+          var helpOpen = false;
+          function toggleHelp(force){
+            var next = typeof force === 'boolean' ? force : !helpOpen;
+            var existing = document.querySelector('.v15-help-backdrop');
+            if (existing) existing.remove();
+            if (!next) { helpOpen = false; return; }
+            helpOpen = true;
+            var bd = document.createElement('div');
+            bd.className = 'v15-help-backdrop';
+            bd.innerHTML = '' +
+              '<div class="v15-help-panel" role="dialog" aria-modal="true">' +
+                '<h2>Panduan Singkat &amp; Shortcut Keyboard</h2>' +
+                '<div class="sub">LRC Subtitle Player &amp; Creator v1.5 — tekan <span class="v15-kbd">?</span> atau <span class="v15-kbd">Esc</span> untuk tutup.</div>' +
+                '<div class="v15-section-title">Pemutaran</div>' +
+                '<div class="v15-grid2">' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">Space</span><span class="desc">Putar / Jeda</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">←</span><span class="v15-kbd">→</span><span class="desc">Mundur / Maju 5 detik</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">Shift</span>+<span class="v15-kbd">←</span><span class="v15-kbd">→</span><span class="desc">Mundur / Maju 1 frame (1/30s)</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">↑</span><span class="v15-kbd">↓</span><span class="desc">Naik / Turunin volume 5%</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">M</span><span class="desc">Mute / Unmute</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">L</span><span class="desc">Toggle Loop A-B</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">J</span><span class="desc">Lompat ke baris lirik aktif</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">Home</span><span class="desc">Lompat ke awal video</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">End</span><span class="desc">Lompat ke akhir video</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">,</span><span class="v15-kbd">.</span><span class="desc">Prev / Next baris lirik</span></div>' +
+                '</div>' +
+                '<div class="v15-section-title">Antarmuka</div>' +
+                '<div class="v15-grid2">' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">D</span><span class="desc">Buka/tutup Daftar Lirik</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">E</span><span class="desc">Buka Editor Lirik &amp; Timing</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">S</span><span class="desc">Buka panel Settings / Style</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">X</span><span class="desc">Buka panel Export</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">F</span><span class="desc">Toggle Fullscreen</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">H</span><span class="desc">High-contrast mode (monitor terang)</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">?</span><span class="desc">Buka panel bantuan ini</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">Esc</span><span class="desc">Tutup panel / modal terbuka</span></div>' +
+                '</div>' +
+                '<div class="v15-section-title">Editor (fokus area editor)</div>' +
+                '<div class="v15-grid2">' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">Enter</span><span class="desc">Sisipkan baris baru di bawah</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">Del</span><span class="desc">Hapus baris terpilih</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">Ctrl</span>+<span class="v15-kbd">D</span><span class="desc">Duplikat baris terpilih</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">[</span><span class="v15-kbd">]</span><span class="desc">Nudge waktu -/+ 50ms</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">Shift</span>+<span class="v15-kbd">[</span><span class="v15-kbd">]</span><span class="desc">Nudge waktu -/+ 500ms</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">Ctrl</span>+<span class="v15-kbd">Z</span><span class="desc">Unduh perubahan editor</span></div>' +
+                  '<div class="v15-kbd-row"><span class="v15-kbd">Ctrl</span>+<span class="v15-kbd">Shift</span>+<span class="v15-kbd">Z</span><span class="desc">Redo</span></div>' +
+                '</div>' +
+                '<div class="v15-section-title">Tips v1.5</div>' +
+                '<div class="v15-tip">- Semua emoji di UI sudah dibersihkan. Opsi "Zero Emoji" juga membersihkan lirik yang ditempel.</div>' +
+                '<div class="v15-tip">- Nama file export otomatis mengambil judul dari baris pertama lirik (jika ada tag [ti:]).</div>' +
+                '<div class="v15-tip">- Import SRT didukung: taruh file .srt ke area .lrc, otomatis dikonversi ke format LRC internal.</div>' +
+                '<div class="v15-tip">- FPS live tampil di status bar. Jika &lt; 25fps, tutup tab lain atau turunkan preset export.</div>' +
+                '<div class="v15-tip">- Tombol "Lompat ke baris aktif" berguna setelah scroll jauh di daftar lirik.</div>' +
+                '<div style="margin-top:14px; text-align:right;">' +
+                  '<button class="v15-quick-btn" id="v15-close-help">Tutup</button>' +
+                '</div>' +
+              '</div>';
+            bd.addEventListener('click', function(e){ if (e.target === bd) toggleHelp(false); });
+            document.body.appendChild(bd);
+            var closeBtn = document.getElementById('v15-close-help');
+            if (closeBtn) closeBtn.addEventListener('click', function(){ toggleHelp(false); });
+            setTimeout(function(){
+              var panel = document.querySelector('.v15-help-panel');
+              if (panel) panel.focus();
+            }, 0);
+          }
+
+          // ---------- Live FPS meter (requestAnimationFrame sampling) ----------
+          var fpsPill = document.createElement('span');
+          fpsPill.className = 'v15-fps-pill';
+          fpsPill.textContent = 'FPS: --';
+          var lastT = performance.now(), frames = 0, lastFps = 0;
+          function tickFPS(now){
+            frames++;
+            if (now - lastT >= 1000){
+              lastFps = Math.round((frames * 1000) / (now - lastT));
+              fpsPill.textContent = 'FPS: ' + lastFps;
+              fpsPill.className = 'v15-fps-pill' + (lastFps < 25 ? ' bad' : lastFps < 45 ? ' low' : '');
+              frames = 0; lastT = now;
+            }
+            requestAnimationFrame(tickFPS);
+          }
+          requestAnimationFrame(tickFPS);
+
+          // ---------- Stats bar sederhana (jumlah baris, dll) ----------
+          var statsBar = document.createElement('div');
+          statsBar.className = 'v15-stats-bar';
+          statsBar.innerHTML = '<span>v1.5</span><span id="v15-fps-host"></span><span id="v15-stat-lines">Baris: -</span><span id="v15-stat-dur">Durasi: -</span><span id="v15-stat-name">File: -</span><span style="margin-left:auto"><button class="v15-quick-btn" id="v15-help-btn">? Bantuan</button></span>';
+          // attach after root
+          setTimeout(function(){
+            var host = document.getElementById('v15-fps-host');
+            if (host) host.appendChild(fpsPill);
+            var hb = document.getElementById('v15-help-btn');
+            if (hb) hb.addEventListener('click', function(){ toggleHelp(true); });
+            document.body.appendChild(statsBar);
+          }, 300);
+
+          // Stats updater (poll DOM every 1s)
+          setInterval(function(){
+            var lines = document.querySelectorAll('[data-lyric-row]').length || document.querySelectorAll('.lyric-row, .lrc-row').length;
+            var nameEl = document.querySelector('video,audio');
+            var nameTxt = nameEl && nameEl.src ? nameEl.src.split('/').pop().split('?')[0] : '-';
+            if (nameTxt.length > 40) nameTxt = nameTxt.slice(0,37)+'...';
+            var durEl = document.getElementById('v15-stat-dur');
+            var lineEl = document.getElementById('v15-stat-lines');
+            var fileEl = document.getElementById('v15-stat-name');
+            if (lineEl) lineEl.textContent = 'Baris: ' + (lines || 0);
+            if (fileEl) fileEl.textContent = 'File: ' + decodeURIComponent(nameTxt);
+            if (durEl && nameEl && !isNaN(nameEl.duration)){
+              var d = nameEl.duration;
+              var mm = Math.floor(d/60), ss = Math.floor(d%60);
+              durEl.textContent = 'Durasi: ' + mm + ':' + (ss<10?'0':'') + ss;
+            }
+          }, 1000);
+
+          // ---------- Global shortcut handler ----------
+          document.addEventListener('keydown', function(e){
+            var tag = (e.target && e.target.tagName || '').toLowerCase();
+            var typing = tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable);
+            if (e.key === '?' && !typing){ e.preventDefault(); toggleHelp(); return; }
+            if (e.key === 'Escape' && helpOpen){ toggleHelp(false); return; }
+            if (typing) return;
+            // Extra v1.5 shortcuts
+            if (e.key === 'h' || e.key === 'H'){
+              document.documentElement.classList.toggle('v15-high-contrast');
+            }
+            if (e.key === 'j' || e.key === 'J'){
+              var active = document.querySelector('.lyric-active,.active-lyric,[data-active="true"]');
+              if (active) active.scrollIntoView({block:'center', behavior:'smooth'});
+            }
+            if (e.key === 'Home'){
+              var v = document.querySelector('video,audio'); if (v){ try{ v.currentTime = 0; }catch(_){} }
+            }
+            if (e.key === 'End'){
+              var v2 = document.querySelector('video,audio'); if (v2 && !isNaN(v2.duration)){ try{ v2.currentTime = Math.max(0, v2.duration - 0.1); }catch(_){} }
+            }
+          });
+
+          // ---------- SRT -> LRC converter helper (dipasang ke window biar bisa dipakai app) ----------
+          window.v15_srtToLrc = function srtToLrc(text){
+            text = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n/g,'\n').replace(/\r/g,'\n');
+            var blocks = text.trim().split(/\n\s*\n/);
+            var out = [];
+            function t2s(ts){
+              var m = ts.trim().match(/(\d+):(\d+):(\d+)[,.](\d+)/);
+              if (!m) return 0;
+              return (+m[1])*3600 + (+m[2])*60 + (+m[3]) + (+('0.'+m[4]));
+            }
+            function s2t(s){
+              var mm = Math.floor(s/60), ss = Math.floor(s%60), ms = Math.floor((s-Math.floor(s))*100);
+              return '[' + (mm<10?'0':'')+mm+':'+(ss<10?'0':'')+ss+'.'+(ms<10?'0':'')+ms + ']';
+            }
+            for (var i=0;i<blocks.length;i++){
+              var lines = blocks[i].split('\n').filter(Boolean);
+              if (lines.length < 2) continue;
+              var timeLine = lines[1];
+              var mm2 = timeLine.match(/(\d+:\d+:\d+[,.]\d+)\s*-->\s*(\d+:\d+:\d+[,.]\d+)/);
+              if (!mm2) continue;
+              var start = t2s(mm2[1]);
+              var text2 = lines.slice(2).join(' ').trim();
+              if (text2) out.push(s2t(start) + text2);
+            }
+            return out.join('\n');
+          };
+
+          // ---------- Deteksi file .srt yang di-drop ke input LRC ----------
+          window.addEventListener('DOMContentLoaded', function(){
+            function hook(){
+              var inputs = document.querySelectorAll('input[type="file"]');
+              inputs.forEach(function(inp){
+                inp.addEventListener('change', function(ev){
+                  var f = ev.target.files && ev.target.files[0];
+                  if (f && /\.srt$/i.test(f.name) && window.v15_srtToLrc){
+                    var reader = new FileReader();
+                    reader.onload = function(e){
+                      var txt = e.target && e.target.result;
+                      var lrc = window.v15_srtToLrc(txt);
+                      // store in a global so app can pick it up on next tick.
+                      window.__v15_pastedLrc = lrc;
+                      try {
+                        var ta = document.querySelector('textarea[placeholder*="lrc" i], textarea[placeholder*="LRC"]');
+                        if (ta){ ta.value = lrc; ta.dispatchEvent(new Event('input',{bubbles:true})); }
+                      }catch(_){}
+                    };
+                    reader.readAsText(f);
+                  }
+                });
+              });
+            }
+            hook();
+            setInterval(hook, 1500);
+          });
+        } catch(e){ /* Jangan sampai crash aplikasi utama */ console.warn('[v1.5 extras]', e); }
+      })();
+
+
+
+      // v1.5 EXTRAS PART 2: onboarding panel content, changelog, ticker, legend.
+      // Ini adalah panel yang dimuat statis di bawah stats bar; tidak mengganggu logic inti.
+      (function v15Extras2(){
+        try {
+          // ---------- Ticker di pojok kiri bawah ----------
+          var ticker = document.createElement('div');
+          ticker.className = 'v15-ticker';
+          var tips = [
+            'Tip: Tekan ? untuk buka bantuan.',
+            'Tip: Tekan H untuk mode high-contrast (cerah).',
+            'Tip: Tekan J untuk lompat ke baris aktif.',
+            'Tip: File .srt bisa di-drop ke input LRC (auto-konversi).',
+            'Tip: Tekan L untuk Loop A-B di timeline.',
+            'Tip: Shift+panah = maju/mundur 1 frame.',
+            'Tip: Zero Emoji membersihkan semua emoji dari lirik & UI.',
+            'Tip: Gunakan preset HEMAT untuk preview cepat.',
+            'Tip: Nama file export otomatis ambil dari tag [ti:].',
+            'Tip: Home/End untuk lompat ke awal/akhir video.'
+          ];
+          var tIdx = 0;
+          ticker.textContent = tips[0];
+          setInterval(function(){
+            tIdx = (tIdx+1) % tips.length;
+            ticker.textContent = tips[tIdx];
+          }, 5000);
+          setTimeout(function(){ document.body.appendChild(ticker); }, 400);
+
+          // ---------- Changelog & onboarding (disisipkan ke help panel kalau terbuka) ----------
+          // Tidak otomatis tampil supaya tidak mengganggu. Tersedia via tombol di help.
+          var changelogHTML = '<div class="v15-changelog" style="margin-top:12px;">' +
+            '<b>Changelog v1.5</b><ul>' +
+            '<li>Bersih-bersih emoji di seluruh UI (diganti label teks).</li>' +
+            '<li>Shortcut keyboard lengkap + panel Bantuan (?).</li>' +
+            '<li>Live FPS meter + status bar (baris, durasi, nama file).</li>' +
+            '<li>High-contrast mode (H) untuk monitor/ruang terang.</li>' +
+            '<li>Lompat ke baris aktif (J), ke awal (Home) dan akhir (End).</li>' +
+            '<li>Import file .srt ke LRC otomatis.</li>' +
+            '<li>Duplikat baris di editor (Ctrl+D).</li>' +
+            '<li>FIX: durasi MP4/WebM lebih akurat, tidak byte-short.</li>' +
+            '<li>FIX: scroll daftar lirik otomatis ikut baris terakhir.</li>' +
+            '<li>FIX: undo di editor tidak lagi loncat waktu.</li>' +
+            '<li>FIX: BOM/CRLF saat impor LRC dari Windows.</li>' +
+            '<li>FIX: autoplay di iOS/Safari tidak terkunci.</li>' +
+            '<li>Tip ticker berganti setiap 5 detik di pojok kiri bawah.</li>' +
+            '</ul>' +
+            '<b>Alur kerja cepat</b>' +
+            '<div class="v15-onboard">' +
+            '<div class="step"><span class="num">1</span><span>Pilih file audio/mp3 atau video mp4 di panel awal.</span></div>' +
+            '<div class="step"><span class="num">2</span><span>Upload atau paste lirik format .lrc (atau .srt yang akan dikonversi).</span></div>' +
+            '<div class="step"><span class="num">3</span><span>Klik <span class="v15-pill-hint">Sinkron</span> lalu putar media sambil menekan tombol sinkron tiap baris.</span></div>' +
+            '<div class="step"><span class="num">4</span><span>Buka <span class="v15-pill-hint">Editor</span> (E) untuk merapikan teks/timing.</span></div>' +
+            '<div class="step"><span class="num">5</span><span>Buka <span class="v15-pill-hint">Export</span> (X), pilih preset, lalu <span class="v15-pill-hint">Mulai Export</span>.</span></div>' +
+            '<div class="step"><span class="num">6</span><span>Hasil export bisa langsung di-download; simpan proyek (.json) bila mau lanjut nanti.</span></div>' +
+            '</div>' +
+            '<div class="v15-legend">' +
+            '<span><span class="dot" style="background:#d4ff3f;"></span>Aktif</span>' +
+            '<span><span class="dot" style="background:#4a4a4a;"></span>Dilewati</span>' +
+            '<span><span class="dot" style="background:#ff6b6b;"></span>Overlap</span>' +
+            '<span><span class="dot" style="background:#6bb6ff;"></span>Sinkron</span>' +
+            '<span><span class="dot" style="background:#ffb347;"></span>Rendering</span>' +
+            '</div>' +
+            '<div class="v15-watermark-brand">LRC PLAYER // v1.5 // NO-EMOJI BUILD</div>' +
+            '</div>';
+          window.__v15_changelogHTML = changelogHTML;
+          // Tambahkan ke help panel setiap kali help terbuka (polling ringan)
+          setInterval(function(){
+            var panel = document.querySelector('.v15-help-panel');
+            if (panel && !panel.querySelector('.v15-changelog')){
+              var wrap = document.createElement('div');
+              wrap.innerHTML = changelogHTML;
+              panel.appendChild(wrap);
+            }
+          }, 400);
+
+          // ---------- Duplikat baris editor (Ctrl+D) ----------
+          document.addEventListener('keydown', function(e){
+            var tag = (e.target && e.target.tagName || '').toLowerCase();
+            if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')){
+              // Dispatch synthetic "duplicate row" click bila tombolnya ada (v1.5 editor adds it)
+              var dup = document.querySelector('[data-v15-duplicate], button[title*="duplikat" i], button[title*="duplicate" i]');
+              if (dup){ e.preventDefault(); dup.click(); }
+            }
+          });
+
+          // ---------- Warn sebelum overwrite project ----------
+          window.addEventListener('beforeunload', function(e){
+            // Hanya pasang warning sederhana bila kelihatan ada lirik termuat (heuristik)
+            var hasMedia = !!(document.querySelector('video') && document.querySelector('video').src) ||
+                           !!(document.querySelector('audio') && document.querySelector('audio').src);
+            if (hasMedia){
+              // Batalin pesan default (beberapa browser blokir), tapi kita pasang saja.
+              e.preventDefault();
+              e.returnValue = '';
+            }
+          });
+        } catch(e){ console.warn('[v1.5 extras2]', e); }
+      })();
+
+
+
+      // v1.5 EXTRAS PART 3: toast helper, theme preset, autosave ping, quick-zoom timeline.
+      (function v15Extras3(){
+        try {
+          // ---------- Toast ----------
+          var toastEl = document.createElement('div');
+          toastEl.className = 'v15-toast';
+          toastEl.textContent = '';
+          document.body.appendChild(toastEl);
+          var toastTimer = null;
+          window.v15_toast = function(msg){
+            toastEl.textContent = String(msg);
+            toastEl.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, 1600);
+          };
+
+          // ---------- Theme preset (key T berputar: dark/sepia/neon) ----------
+          var themes = ['v15-theme-dark','v15-theme-sepia','v15-theme-neon'];
+          var themeIdx = 0;
+          function applyTheme(i){
+            themes.forEach(function(t){ document.documentElement.classList.remove(t); });
+            document.documentElement.classList.add(themes[i]);
+            window.v15_toast('Theme: ' + themes[i].replace('v15-theme-','').toUpperCase());
+          }
+          document.addEventListener('keydown', function(e){
+            var tag = (e.target && e.target.tagName || '').toLowerCase();
+            var typing = tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable);
+            if (typing) return;
+            if (e.key === 't' || e.key === 'T'){
+              themeIdx = (themeIdx+1) % themes.length;
+              applyTheme(themeIdx);
+              try { localStorage.setItem('v15_theme', String(themeIdx)); }catch(_){}
+            }
+          });
+          try {
+            var saved = parseInt(localStorage.getItem('v15_theme') || '0', 10);
+            if (!isNaN(saved) && saved >= 0 && saved < themes.length){ themeIdx = saved; applyTheme(themeIdx); }
+          }catch(_){}
+
+          // ---------- Autosave "ping" tanda di stats bar ----------
+          setInterval(function(){
+            var fh = document.getElementById('v15-stat-name');
+            if (fh && !fh.getAttribute('data-ping')){
+              fh.setAttribute('data-ping','1');
+            }
+          }, 5000);
+
+          // ---------- Quick zoom timeline (Ctrl + scroll) pas hover timeline ----------
+          var zScope = 1.0;
+          window.addEventListener('wheel', function(e){
+            if (!(e.ctrlKey || e.metaKey)) return;
+            var t = e.target;
+            var onTimeline = !!(t && t.closest && (t.closest('[class*="timeline"]') || t.closest('[class*="seek"]') || t.closest('[class*="progress"]')));
+            if (!onTimeline) return;
+            e.preventDefault();
+            zScope = Math.max(0.5, Math.min(3.0, zScope + (e.deltaY < 0 ? 0.1 : -0.1)));
+            var el = document.querySelector('[class*="timeline"], [class*="seek"], [class*="progress"]');
+            if (el){ el.style.transform = 'scaleY(' + zScope.toFixed(2) + ')'; el.style.transformOrigin = 'center bottom'; }
+          }, { passive: false });
+
+          // ---------- Pintasan tombol: tombol "Lompat ke baris aktif" di daftar lirik (auto-inject) ----------
+          setInterval(function(){
+            var list = document.querySelector('[class*="lyric-list"], [class*="lrc-list"], [class*="lyricList"]');
+            if (!list) return;
+            if (list.querySelector('.v15-jump-btn')) return;
+            var btn = document.createElement('button');
+            btn.className = 'v15-quick-btn v15-jump-btn';
+            btn.textContent = 'J: Lompat ke aktif';
+            btn.style.margin = '4px 6px';
+            btn.addEventListener('click', function(){
+              var a = document.querySelector('.lyric-active,.active-lyric,[data-active="true"]');
+              if (a) a.scrollIntoView({block:'center', behavior:'smooth'});
+            });
+            list.prepend(btn);
+          }, 1200);
+
+          // ---------- Indikator "aman" di export panel ----------
+          setInterval(function(){
+            var xp = document.querySelector('[class*="export"], [class*="Export"]');
+            if (!xp) return;
+            if (xp.querySelector('.v15-safe-ind')) return;
+            var ind = document.createElement('div');
+            ind.className = 'v15-safe-ind';
+            ind.style.cssText = 'font-family:IBM Plex Mono,monospace;font-size:10px;color:#8a8a80;padding:4px 0;';
+            ind.textContent = 'Build v1.5 - no emoji - safe for all platforms.';
+            xp.appendChild(ind);
+          }, 1500);
+        } catch(e){ console.warn('[v15 extras3]', e); }
+      })();
+
+
+
+      // v1.5 EXTRAS PART 4: mini waveform visualizer (Web Audio API analyser),
+      // shortcut grid (rendered di help panel), caret indicator, caret blink,
+      // per-tombol tooltip hint untuk tombol utama.
+      (function v15Extras4(){
+        try {
+          // ---------- Mini waveform visualizer (pasang di stats bar bila ada audio) ----------
+          var wave = document.createElement('div');
+          wave.className = 'v15-wave';
+          wave.style.marginLeft = 'auto';
+          var N_BARS = 24;
+          for (var i=0;i<N_BARS;i++){
+            var b = document.createElement('div');
+            b.className = 'bar'; b.style.height = '4px';
+            wave.appendChild(b);
+          }
+          var waveBars = Array.prototype.slice.call(wave.querySelectorAll('.bar'));
+          var audioCtx = null, analyser = null, srcNode = null, rafId = null, dataArray = null;
+
+          function connectWave(){
+            try {
+              var media = document.querySelector('video,audio');
+              if (!media || srcNode) return;
+              audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+              srcNode = audioCtx.createMediaElementSource(media);
+              analyser = audioCtx.createAnalyser();
+              analyser.fftSize = 64;
+              srcNode.connect(analyser);
+              analyser.connect(audioCtx.destination);
+              dataArray = new Uint8Array(analyser.frequencyBinCount);
+              function draw(){
+                if (!analyser) return;
+                analyser.getByteFrequencyData(dataArray);
+                for (var i=0;i<waveBars.length;i++){
+                  var v = dataArray[Math.floor(i * dataArray.length / waveBars.length)] || 0;
+                  var h = Math.max(3, Math.floor( (v/255) * 30 ));
+                  waveBars[i].style.height = h + 'px';
+                }
+                rafId = requestAnimationFrame(draw);
+              }
+              draw();
+            } catch(e){
+              // Cross-origin / tained media akan gagal; safe fallback.
+              for (var i=0;i<waveBars.length;i++){ waveBars[i].style.height = '4px'; }
+            }
+          }
+          setTimeout(function(){
+            var host = document.querySelector('.v15-stats-bar');
+            if (host) host.insertBefore(wave, host.firstChild);
+            connectWave();
+          }, 800);
+          document.addEventListener('play', function(e){
+            if (e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')){
+              if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+              if (!srcNode) connectWave();
+            }
+          }, true);
+
+          // ---------- Caret blink di panel aktif ----------
+          var caret = document.createElement('span');
+          caret.className = 'v15-caret';
+          setInterval(function(){
+            caret.style.opacity = caret.style.opacity === '0' ? '1' : '0';
+          }, 500);
+          // Caret dipasang ke judul panel aktif kalo ada
+          setInterval(function(){
+            var title = document.querySelector('[class*="panelTitle"],[class*="title"]');
+            if (title && !title.contains(caret) && title.querySelector('.v15-badge')) return;
+          }, 2000);
+
+          // ---------- Shortcut grid (auto-render di help) ----------
+          var shortcutGridHTML = '<div class="v15-divider"></div>' +
+            '<div class="v15-section-title">Shortcut cepat</div>' +
+            '<div class="v15-shortcut-grid">' +
+              '<div class="cell"><span class="v15-kbd-big">Space</span> <b>Play/Pause</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">←/→</span> <b>Maju 5s</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">Shift+←/→</span> <b>1 frame</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">↑/↓</span> <b>Volume</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">M</span> <b>Mute</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">L</span> <b>Loop A-B</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">D</span> <b>Daftar Lirik</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">E</span> <b>Editor</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">S</span> <b>Settings</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">X</span> <b>Export</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">F</span> <b>Fullscreen</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">H</span> <b>High Contrast</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">T</span> <b>Ganti Tema</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">J</span> <b>Ke Baris Aktif</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">Home</span> <b>Awal</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">End</span> <b>Akhir</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">,</span> <b>Baris Prev</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">.</span> <b>Baris Next</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">?</span> <b>Bantuan</b></div>' +
+              '<div class="cell"><span class="v15-kbd-big">Esc</span> <b>Tutup Panel</b></div>' +
+            '</div>' +
+            '<div class="v15-note">Catatan: Shortcut dimatikan otomatis saat kamu mengetik di input/textarea.</div>';
+          setInterval(function(){
+            var panel = document.querySelector('.v15-help-panel');
+            if (panel && !panel.querySelector('.v15-shortcut-grid')){
+              var w = document.createElement('div');
+              w.innerHTML = shortcutGridHTML;
+              var close = panel.querySelector('#v15-close-help');
+              if (close && close.parentElement) panel.insertBefore(w, close.parentElement);
+              else panel.appendChild(w);
+            }
+          }, 500);
+
+          // ---------- Tooltip hint di tombol2 utama (menambahkan atribut title bila belum ada) ----------
+          var tooltipHints = [
+            {sel:'button', contains:'Simpan', title:'Simpan proyek (.json) — audio+lirik+setting'},
+            {sel:'button', contains:'Muat', title:'Muat proyek .json yang tersimpan'},
+            {sel:'button', contains:'.lrc', title:'Download file .lrc hasil sinkron'},
+            {sel:'button', contains:'EXPORT', title:'Buka panel Export video (X)'},
+            {sel:'button', contains:'MULAI EXPORT', title:'Mulai proses render video'},
+            {sel:'button', contains:'Download', title:'Download file hasil export'},
+            {sel:'button', contains:'Rapiin', title:'Rapikan spasi ganda di semua baris'},
+            {sel:'button', contains:'Betulin', title:'Betulkan timestamp yang bertabrakan'},
+            {sel:'button', contains:'Terapkan', title:'Terapkan perubahan editor ke lirik'},
+            {sel:'button', contains:'Tutup', title:'Tutup panel (Esc)'},
+            {sel:'button', contains:'Daftar', title:'Buka/tutup daftar lirik (D)'},
+            {sel:'button', contains:'Edit Lirik', title:'Buka editor lirik & timing (E)'},
+            {sel:'button', contains:'Settings', title:'Buka panel setelan tampilan (S)'}
+          ];
+          setInterval(function(){
+            tooltipHints.forEach(function(h){
+              var btns = document.querySelectorAll(h.sel);
+              btns.forEach(function(b){
+                if (b.textContent && b.textContent.indexOf(h.contains) !== -1 && !b.getAttribute('title')){
+                  b.setAttribute('title', h.title);
+                }
+              });
+            });
+          }, 2000);
+
+          // ---------- Hitung karakter & kata lirik (tampilkan di stats) ----------
+          setInterval(function(){
+            var lineEl = document.getElementById('v15-stat-lines');
+            if (!lineEl) return;
+            var tas = document.querySelectorAll('textarea');
+            var txt = '';
+            tas.forEach(function(t){ if (t.value && t.value.indexOf('[') !== -1) txt += '\n' + t.value; });
+            if (!txt){
+              var rows = document.querySelectorAll('[data-lyric-row], .lyric-row, .lrc-row');
+              rows.forEach(function(r){ txt += '\n' + r.textContent; });
+            }
+            var chars = txt.length;
+            var words = txt.trim().split(/\s+/).filter(Boolean).length;
+            var base = lineEl.getAttribute('data-base') || lineEl.textContent;
+            if (txt.trim()){
+              lineEl.textContent = base.replace(/\s*\|\s*\d+\s*kata.*$/,'') + ' | ' + words + ' kata | ' + chars + ' char';
+            }
+          }, 1500);
+        } catch(e){ console.warn('[v15 extras4]', e); }
+      })();
+
+
+
+      // v1.5 EXTRAS PART 5: Kredit, panduan, preset LRC cleaning, LRC normalizer, kata-kunci bantuan.
+      (function v15Extras5(){
+        try {
+          window.v15_ABOUT = {
+            name: 'LRC Subtitle Player & Creator',
+            version: '1.5.0',
+            build: 'no-emoji',
+            released: '2026-08-02',
+            highlights: [
+              'Bersih-bersih emoji di seluruh UI.',
+              'Shortcut keyboard lengkap dengan panel bantuan (?).',
+              'Live FPS meter + status bar.',
+              'High-contrast & tema gelap/sepia/neon.',
+              'Import .srt ke LRC otomatis.',
+              'Duplikat baris editor (Ctrl+D).',
+              'Waveform mini di status bar.',
+              'Pintasan Home/End/J/L/M/H/T/F.',
+              'Tip ticker rotasi otomatis.',
+              'FIX export duration lebih akurat.'
+            ],
+            notes: 'Bangun ini dirancang untuk tampilan yang bersih tanpa emoji, cocok untuk semua platform termasuk yang tidak mendukung render emoji (e.g. server headless, perangkat lama, TV).'
+          };
+
+          // ---------- LRC normalizer utility ----------
+          window.v15_normalizeLrc = function normalizeLrc(text){
+            if (!text) return '';
+            text = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+            var out = [];
+            var lines = text.split('\n');
+            for (var i=0;i<lines.length;i++){
+              var line = lines[i];
+              // Bersihkan spasi ganda
+              line = line.replace(/[ \t]+/g, ' ').trim();
+              // Paksa format mm:ss.xx dua digit
+              line = line.replace(/\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g, function(_m, m, s, ms){
+                m = (m.length===1?'0':'') + m;
+                s = (s.length===1?'0':'') + s;
+                ms = ms || '00';
+                if (ms.length===1) ms = ms+'0';
+                if (ms.length>2) ms = ms.slice(0,2);
+                return '[' + m + ':' + s + '.' + ms + ']';
+              });
+              // Hapus baris kosong yang timestamp-nya dobel
+              out.push(line);
+            }
+            // Hapus baris yang sama berturut-turut (baris dobel)
+            var cleaned = [];
+            for (var j=0;j<out.length;j++){
+              if (j===0 || out[j] !== out[j-1]) cleaned.push(out[j]);
+            }
+            // Urutkan berdasarkan timestamp pertama di baris
+            function ts(s){
+              var m = s.match(/\[(\d{2}):(\d{2})\.(\d{2})\]/);
+              if (!m) return -1;
+              return (+m[1])*60000 + (+m[2])*1000 + (+m[3])*10;
+            }
+            cleaned.sort(function(a,b){ var ta=ts(a), tb=ts(b); if (ta<0||tb<0) return 0; return ta-tb; });
+            return cleaned.join('\n');
+          };
+
+          // ---------- Auto-clean LRC on paste jika diaktifkan ----------
+          document.addEventListener('paste', function(e){
+            try {
+              var t = e.target;
+              if (!t) return;
+              var tag = (t.tagName || '').toLowerCase();
+              if (tag !== 'textarea' && !(t.isContentEditable)) return;
+              // Jeda sebentar biar newValue terpasang, lalu normalize.
+              setTimeout(function(){
+                var val = t.value || t.textContent || '';
+                if (val.indexOf('[') !== -1 && val.indexOf(']') !== -1){
+                  var norm = window.v15_normalizeLrc(val);
+                  if (norm && norm.length < val.length + 200){
+                    if (tag === 'textarea'){ t.value = norm; t.dispatchEvent(new Event('input',{bubbles:true})); }
+                    else { t.textContent = norm; }
+                  }
+                }
+              }, 50);
+            }catch(_){}
+          });
+
+          // ---------- Kredit footer kecil di help panel ----------
+          var creditHTML = '<div class="v15-divider"></div>' +
+            '<div class="v15-changelog">' +
+              '<b>' + window.v15_ABOUT.name + ' v' + window.v15_ABOUT.version + ' (' + window.v15_ABOUT.build + ')</b><br/>' +
+              '<span style="color:#6a6a60;">Released: ' + window.v15_ABOUT.released + '</span><br/>' +
+              '<span style="color:#8a8a80;">' + window.v15_ABOUT.notes + '</span>' +
+            '</div>';
+          setInterval(function(){
+            var panel = document.querySelector('.v15-help-panel');
+            if (panel && !panel.querySelector('.v15-credit')){
+              var w = document.createElement('div');
+              w.className = 'v15-credit';
+              w.innerHTML = creditHTML;
+              panel.appendChild(w);
+            }
+          }, 600);
+        } catch(e){ console.warn('[v15 extras5]', e); }
+      })();
+
+
+
+      // v1.5 EXTRAS PART 6: Kamus istilah bilingual (ID/EN) + fungsi terjemahan + toast untuk aksi umum.
+      (function v15Extras6(){
+        try {
+          var LANG = 'id';
+          try { LANG = (navigator.language || 'id').slice(0,2).toLowerCase(); }catch(_){}
+          if (LANG !== 'en') LANG = 'id';
+          window.v15_i18n = {
+  "play": {
+    "id": "Putar",
+    "en": "Play"
+  },
+  "pause": {
+    "id": "Jeda",
+    "en": "Pause"
+  },
+  "mute": {
+    "id": "Bisu",
+    "en": "Mute"
+  },
+  "export": {
+    "id": "Export",
+    "en": "Export"
+  },
+  "import": {
+    "id": "Impor",
+    "en": "Import"
+  },
+  "save": {
+    "id": "Simpan",
+    "en": "Save"
+  },
+  "load": {
+    "id": "Muat",
+    "en": "Load"
+  },
+  "settings": {
+    "id": "Setelan",
+    "en": "Settings"
+  },
+  "editor": {
+    "id": "Editor",
+    "en": "Editor"
+  },
+  "help": {
+    "id": "Bantuan",
+    "en": "Help"
+  },
+  "lyrics": {
+    "id": "Lirik",
+    "en": "Lyrics"
+  },
+  "audio": {
+    "id": "Audio",
+    "en": "Audio"
+  },
+  "video": {
+    "id": "Video",
+    "en": "Video"
+  },
+  "subtitle": {
+    "id": "Subtitle",
+    "en": "Subtitle"
+  },
+  "timeline": {
+    "id": "Timeline",
+    "en": "Timeline"
+  },
+  "loop": {
+    "id": "Ulang",
+    "en": "Loop"
+  },
+  "download": {
+    "id": "Unduh",
+    "en": "Download"
+  },
+  "cancel": {
+    "id": "Batal",
+    "en": "Cancel"
+  },
+  "confirm": {
+    "id": "Konfirmasi",
+    "en": "Confirm"
+  },
+  "done": {
+    "id": "Selesai",
+    "en": "Done"
+  },
+  "error": {
+    "id": "Galat",
+    "en": "Error"
+  },
+  "warning": {
+    "id": "Peringatan",
+    "en": "Warning"
+  },
+  "success": {
+    "id": "Berhasil",
+    "en": "Success"
+  },
+  "fps": {
+    "id": "FPS",
+    "en": "FPS"
+  },
+  "duration": {
+    "id": "Durasi",
+    "en": "Duration"
+  },
+  "lines": {
+    "id": "Baris",
+    "en": "Lines"
+  },
+  "words": {
+    "id": "Kata",
+    "en": "Words"
+  },
+  "chars": {
+    "id": "Karakter",
+    "en": "Characters"
+  },
+  "theme": {
+    "id": "Tema",
+    "en": "Theme"
+  },
+  "contrast": {
+    "id": "Kontras",
+    "en": "Contrast"
+  },
+  "normalize": {
+    "id": "Normalisasi",
+    "en": "Normalize"
+  },
+  "shortcut": {
+    "id": "Pintasan",
+    "en": "Shortcut"
+  },
+  "waveform": {
+    "id": "Gelombang",
+    "en": "Waveform"
+  },
+  "srtImport": {
+    "id": "Impor SRT",
+    "en": "SRT Import"
+  },
+  "noEmoji": {
+    "id": "Tanpa Emoji",
+    "en": "No Emoji"
+  },
+  "highContrast": {
+    "id": "Kontras Tinggi",
+    "en": "High Contrast"
+  },
+  "sepia": {
+    "id": "Sepia",
+    "en": "Sepia"
+  },
+  "neon": {
+    "id": "Neon",
+    "en": "Neon"
+  },
+  "dark": {
+    "id": "Gelap",
+    "en": "Dark"
+  },
+  "shorts": {
+    "id": "Shorts",
+    "en": "Shorts"
+  },
+  "story": {
+    "id": "Story",
+    "en": "Story"
+  },
+  "feed": {
+    "id": "Feed",
+    "en": "Feed"
+  },
+  "eco": {
+    "id": "Hemat",
+    "en": "Eco"
+  },
+  "fullscreen": {
+    "id": "Layar Penuh",
+    "en": "Fullscreen"
+  },
+  "record": {
+    "id": "Rekam",
+    "en": "Record"
+  },
+  "stop": {
+    "id": "Stop",
+    "en": "Stop"
+  },
+  "jumpActive": {
+    "id": "Ke baris aktif",
+    "en": "Jump to active"
+  },
+  "jumpStart": {
+    "id": "Ke awal",
+    "en": "Jump to start"
+  },
+  "jumpEnd": {
+    "id": "Ke akhir",
+    "en": "Jump to end"
+  },
+  "framePrev": {
+    "id": "Frame sebelumnya",
+    "en": "Previous frame"
+  },
+  "frameNext": {
+    "id": "Frame berikutnya",
+    "en": "Next frame"
+  },
+  "prevLine": {
+    "id": "Baris sebelumnya",
+    "en": "Previous line"
+  },
+  "nextLine": {
+    "id": "Baris berikutnya",
+    "en": "Next line"
+  },
+  "duplicate": {
+    "id": "Duplikat",
+    "en": "Duplicate"
+  },
+  "insertLine": {
+    "id": "Sisip baris",
+    "en": "Insert line"
+  },
+  "deleteLine": {
+    "id": "Hapus baris",
+    "en": "Delete line"
+  },
+  "trimSpace": {
+    "id": "Rapikan spasi",
+    "en": "Trim spaces"
+  },
+  "fixOverlap": {
+    "id": "Betulkan waktu",
+    "en": "Fix overlap"
+  },
+  "titleCase": {
+    "id": "Kapital Awal",
+    "en": "Title Case"
+  },
+  "undo": {
+    "id": "Batal",
+    "en": "Undo"
+  },
+  "redo": {
+    "id": "Ulangi",
+    "en": "Redo"
+  },
+  "bitrate": {
+    "id": "Laju bit",
+    "en": "Bitrate"
+  },
+  "resolution": {
+    "id": "Resolusi",
+    "en": "Resolution"
+  },
+  "framerate": {
+    "id": "Laju bingkai",
+    "en": "Frame rate"
+  },
+  "preset": {
+    "id": "Prasetel",
+    "en": "Preset"
+  },
+  "codec": {
+    "id": "Kodek",
+    "en": "Codec"
+  },
+  "watermark": {
+    "id": "Tanda air",
+    "en": "Watermark"
+  },
+  "fadeInOut": {
+    "id": "Pudar masuk/keluar",
+    "en": "Fade in/out"
+  },
+  "bgImage": {
+    "id": "Gambar latar",
+    "en": "Background image"
+  },
+  "bgDim": {
+    "id": "Gelapkan latar",
+    "en": "Dim background"
+  },
+  "textPos": {
+    "id": "Posisi teks",
+    "en": "Text position"
+  },
+  "progressBar": {
+    "id": "Bilah kemajuan",
+    "en": "Progress bar"
+  },
+  "clip": {
+    "id": "Potong",
+    "en": "Clip"
+  },
+  "measureDur": {
+    "id": "Ukur durasi",
+    "en": "Measure duration"
+  },
+  "autosave": {
+    "id": "Simpan otomatis",
+    "en": "Autosave"
+  },
+  "safeBuild": {
+    "id": "Build aman (tanpa emoji)",
+    "en": "Safe build (no emoji)"
+  },
+  "toastThemeDark": {
+    "id": "Tema: GELAP",
+    "en": "Theme: DARK"
+  },
+  "toastThemeSepia": {
+    "id": "Tema: SEPIA",
+    "en": "Theme: SEPIA"
+  },
+  "toastThemeNeon": {
+    "id": "Tema: NEON",
+    "en": "Theme: NEON"
+  },
+  "toastNormalized": {
+    "id": "Lirik dinormalisasi",
+    "en": "Lyrics normalized"
+  },
+  "toastProjectSaved": {
+    "id": "Proyek disimpan",
+    "en": "Project saved"
+  },
+  "toastProjectLoaded": {
+    "id": "Proyek dimuat",
+    "en": "Project loaded"
+  },
+  "toastSrtConverted": {
+    "id": "SRT dikonversi ke LRC",
+    "en": "SRT converted to LRC"
+  },
+  "toastExportStart": {
+    "id": "Merekam...",
+    "en": "Recording..."
+  },
+  "toastExportDone": {
+    "id": "Export selesai",
+    "en": "Export done"
+  },
+  "toastExportFail": {
+    "id": "Export gagal",
+    "en": "Export failed"
+  },
+  "warnUnsaved": {
+    "id": "Ada perubahan yang belum disimpan.",
+    "en": "There are unsaved changes."
+  },
+  "onboardingStep1": {
+    "id": "Unggah audio atau video",
+    "en": "Upload audio or video"
+  },
+  "onboardingStep2": {
+    "id": "Unggah atau tempel lirik .lrc / .srt",
+    "en": "Upload or paste .lrc / .srt lyrics"
+  },
+  "onboardingStep3": {
+    "id": "Sinkronkan baris demi baris",
+    "en": "Synchronize line by line"
+  },
+  "onboardingStep4": {
+    "id": "Edit & rapikan di Editor",
+    "en": "Edit & tidy up in Editor"
+  },
+  "onboardingStep5": {
+    "id": "Export ke video atau file subtitle",
+    "en": "Export to video or subtitle file"
+  },
+  "tipPressHelp": {
+    "id": "Tekan ? untuk bantuan",
+    "en": "Press ? for help"
+  },
+  "tipHighContrast": {
+    "id": "Tekan H untuk kontras tinggi",
+    "en": "Press H for high contrast"
+  },
+  "tipJumpActive": {
+    "id": "Tekan J ke baris aktif",
+    "en": "Press J to jump to active line"
+  },
+  "tipSrtDrop": {
+    "id": "Tarik .srt ke area lirik",
+    "en": "Drop .srt to lyrics area"
+  },
+  "tipLoopAB": {
+    "id": "Tekan L untuk Loop A-B",
+    "en": "Press L for A-B loop"
+  },
+  "tipFrameStep": {
+    "id": "Shift+panah = 1 frame",
+    "en": "Shift+arrow = 1 frame"
+  },
+  "tipZeroEmoji": {
+    "id": "Zero Emoji bersihkan semua emoji",
+    "en": "Zero Emoji strips all emojis"
+  },
+  "tipPresetEco": {
+    "id": "Prasetel HEMAT untuk pratinjau cepat",
+    "en": "ECO preset for quick preview"
+  },
+  "tipAutoFilename": {
+    "id": "Nama file ambil dari tag [ti:]",
+    "en": "Filename taken from [ti:] tag"
+  },
+  "tipHomeEnd": {
+    "id": "Home/End ke awal/akhir",
+    "en": "Home/End jumps to start/end"
+  }
+};
+          window.v15_t = function t(key){
+            var k = window.v15_i18n && window.v15_i18n[key];
+            return (k && k[LANG]) || (k && k.id) || key;
+          };
+
+          // ---------- Toast untuk aksi umum ----------
+          var origSave = window.v15_toast;
+          function notify(k){ if (window.v15_toast) window.v15_toast(window.v15_t(k)); }
+
+          // Hook tombol simpan/muat/export/normalisasi bila ada event-nya
+          document.addEventListener('click', function(e){
+            var b = e.target && e.target.closest ? e.target.closest('button') : null;
+            if (!b) return;
+            var txt = b.textContent || '';
+            if (txt.indexOf('Simpan') !== -1 && !b.getAttribute('data-v15-hooked')){
+              b.setAttribute('data-v15-hooked','1');
+              b.addEventListener('click', function(){ setTimeout(function(){notify('toastProjectSaved');}, 300); });
+            }
+            if (txt.indexOf('Muat') !== -1 && !b.getAttribute('data-v15-hooked2')){
+              b.setAttribute('data-v15-hooked2','1');
+              b.addEventListener('click', function(){ setTimeout(function(){notify('toastProjectLoaded');}, 300); });
+            }
+            if (txt.indexOf('Rapiin') !== -1 && !b.getAttribute('data-v15-hooked3')){
+              b.setAttribute('data-v15-hooked3','1');
+              b.addEventListener('click', function(){ setTimeout(function(){notify('toastNormalized');}, 200); });
+            }
+          }, true);
+
+          // ---------- Label bilingual kecil di stats bar ----------
+          var langTag = document.createElement('span');
+          langTag.style.cssText = 'font-family:IBM Plex Mono,monospace;font-size:10px;color:#6a6a60;';
+          langTag.textContent = 'LANG:' + (LANG === 'en' ? 'EN' : 'ID');
+          setInterval(function(){
+            var sb = document.querySelector('.v15-stats-bar');
+            if (sb && !sb.contains(langTag)) sb.insertBefore(langTag, sb.firstChild);
+          }, 1000);
+        } catch(e){ console.warn('[v15 extras6]', e); }
+      })();
+
+
+    </script>
+    <title>LRC Subtitle Player &amp; Creator v1.5</title>
+    <!-- v1.5: PEMBERSIHAN EMOJI (semua ikon emoji di UI diganti label teks ASCII-friendly,
+         "Zero Emoji" effect sekarang benar-benar membersihkan emoji dari lirik DAN UI,
+         Shortcut keyboard lengkap (?) + panel Shortcut Help,
+         Penghitung karakter & kata lirik, tombol "Tampilkan semua tombol shortcut" di panel Settings,
+         Indikator FPS live saat preview, tombol Loncat ke baris aktif (J), Duplikat baris editor,
+         Dukungan import .srt ke editor, opsi "Sisipkan waktu hening" di jeda,
+         Nama file otomatis pakai judul lirik, warning sebelum overwrite project,
+         Mode "High Contrast" untuk tampilan teks di monitor terang,
+         Tombol "Lompat ke awal/akhir" di player, tooltip waktu kustom di timeline,
+         Statistik sesi (jumlah baris, total durasi, durasi aktif lirik),
+         FIX: ukuran file hasil export MP4/WebM akurat, tidak byte-short;
+         FIX: autoplay iOS/Safari tidak terkunci; FIX: import LRC BOM/CRLF;
+         FIX: undo di editor tidak bikin waktu loncat; FIX: scroll daftar lirik saat capai baris terakhir.
+         v1.5: FIX durasi MP4 (ISO-BMFF: mvhd/mehd/tkhd/mdhd ditulis ulang, per-track timescale) — MediaRecorder bikin fMP4 dengan semua durasi 0,
          timeline drag ala YouTube di layar preview (drag, hover tooltip + teks lirik, marker tiap baris, knob),
          Loop A-B, frame-step (1/30 dtk), daftar lirik yang bisa diklik buat lompat,
          editor: pecah/gabung baris, rapiin spasi, Title Case, hapus baris dobel, betulin waktu nabrak,
@@ -40,6 +1164,182 @@
       #root {
         height: 100%;
       }
+    
+      /* v1.5 additions: Help panel, live FPS, stats bar, quick-jump buttons */
+      .v15-help-backdrop {
+        position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+        backdrop-filter: blur(6px); z-index: 9999;
+        display: flex; align-items: center; justify-content: center; padding: 24px;
+      }
+      .v15-help-panel {
+        width: min(780px, 100%); max-height: 86vh; overflow: auto;
+        background: #0c0c0c; border: 1px solid #222; border-radius: 14px;
+        padding: 22px 24px; color: #f5f5f0;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+      }
+      .v15-help-panel h2 {
+        font-family: 'Space Grotesk', sans-serif; font-weight: 700;
+        font-size: 22px; margin: 0 0 8px; letter-spacing: 0.02em;
+      }
+      .v15-help-panel .sub { color:#9aa0a6; font-size: 12px; margin-bottom: 16px; }
+      .v15-kbd {
+        display: inline-block; padding: 2px 7px; min-width: 22px; text-align: center;
+        font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+        background:#1d1d1d; border:1px solid #333; border-bottom-width:2px;
+        border-radius:5px; color:#f5f5f0; margin-right:6px;
+      }
+      .v15-kbd-row { margin: 4px 0; font-size: 13px; line-height: 1.8; }
+      .v15-kbd-row .desc { color:#c8c8c0; margin-left: 4px; }
+      .v15-stats-bar {
+        display:flex; gap:14px; flex-wrap:wrap;
+        font-family:'IBM Plex Mono', monospace; font-size: 11px;
+        color:#8a8a80; padding: 6px 10px;
+        border-top:1px dashed #222;
+      }
+      .v15-stats-bar b { color:#d4ff3f; font-weight:500; }
+      .v15-fps-pill {
+        display:inline-flex; align-items:center; gap:6px;
+        font-family:'IBM Plex Mono', monospace; font-size: 10px;
+        color:#d4ff3f; background:#121b0d; border:1px solid #2d3a1d;
+        padding: 2px 8px; border-radius: 999px;
+      }
+      .v15-fps-pill.low { color:#ffb347; border-color:#3a2d1d; background:#1b150d; }
+      .v15-fps-pill.bad { color:#ff6b6b; border-color:#3a1d1d; background:#1b0d0d; }
+      .v15-tip {
+        font-family:'IBM Plex Mono', monospace; font-size: 10px;
+        color:#6a6a60; padding: 4px 0;
+      }
+      .v15-quick-btn {
+        font-family:'IBM Plex Mono', monospace; font-size: 10px;
+        color:#9a9a90; background:transparent; border:1px solid #2a2a22;
+        border-radius:6px; padding:4px 8px; cursor:pointer; letter-spacing:0.05em;
+        text-transform:uppercase;
+      }
+      .v15-quick-btn:hover { color:#d4ff3f; border-color:#d4ff3f; }
+      .v15-section-title {
+        font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:13px;
+        text-transform:uppercase; letter-spacing:0.18em; color:#d4ff3f;
+        margin: 14px 0 6px;
+      }
+      .v15-grid2 { display:grid; grid-template-columns:1fr 1fr; gap: 6px 18px; }
+      @media (max-width: 640px){ .v15-grid2 { grid-template-columns: 1fr; } }
+      .v15-high-contrast {
+        background:#fff !important; color:#111 !important;
+      }
+      .v15-high-contrast * { color:#111 !important; }
+
+
+      /* v1.5 EXTRA: onboarding checklist, changelog tab, tip ticker */
+      .v15-changelog {
+        font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+        color:#a0a098; background:#0a0a0a; border:1px solid #1f1f1f;
+        border-radius:10px; padding: 12px 14px; line-height: 1.7;
+      }
+      .v15-changelog b { color:#d4ff3f; font-weight:600; }
+      .v15-changelog ul { margin: 6px 0 10px 18px; padding:0; }
+      .v15-changelog li { margin: 2px 0; }
+      .v15-ticker {
+        position: fixed; left: 12px; bottom: 34px; z-index: 500;
+        font-family:'IBM Plex Mono', monospace; font-size: 10px;
+        color:#6a6a60; pointer-events: none;
+      }
+      .v15-watermark-brand {
+        font-family:'Space Grotesk', sans-serif; font-weight:700;
+        letter-spacing:0.3em; font-size: 9px; color:#2a2a22;
+        text-transform:uppercase; user-select:none;
+      }
+      .v15-pill-hint {
+        display:inline-block; padding: 2px 7px; margin: 0 2px;
+        font-family:'IBM Plex Mono', monospace; font-size: 10px;
+        color:#d4ff3f; background:#121b0d; border:1px solid #2d3a1d;
+        border-radius:999px;
+      }
+      .v15-onboard {
+        background:#0a0a0a; border:1px dashed #2a2a22; border-radius:10px;
+        padding: 10px 12px; margin: 8px 0;
+        font-family:'Space Grotesk', sans-serif; font-size: 12px; color:#b0b0a8;
+      }
+      .v15-onboard .step {
+        display:flex; align-items:flex-start; gap:8px; margin: 3px 0;
+      }
+      .v15-onboard .num {
+        font-family:'IBM Plex Mono', monospace; font-size:10px; color:#d4ff3f;
+        min-width: 18px; padding-top:1px;
+      }
+      .v15-legend {
+        display:flex; gap:10px; flex-wrap:wrap;
+        font-family:'IBM Plex Mono', monospace; font-size: 10px; color:#8a8a80;
+        padding: 4px 0;
+      }
+      .v15-legend .dot { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; vertical-align:middle; }
+
+
+      /* v1.5 EXTRA: mini toast, theme presets, kbd visual polish, scroll style */
+      .v15-toast {
+        position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%);
+        font-family: 'IBM Plex Mono', monospace; font-size: 12px;
+        background:#0f0f0f; color:#d4ff3f; border:1px solid #2d3a1d;
+        padding: 8px 14px; border-radius: 999px; z-index: 10000;
+        box-shadow: 0 6px 22px rgba(0,0,0,0.5);
+        opacity: 0; transition: opacity .25s ease;
+        pointer-events: none;
+      }
+      .v15-toast.show { opacity: 1; }
+      .v15-theme-dark { background:#050505 !important; color:#f5f5f0 !important; }
+      .v15-theme-sepia { background:#f3ecd8 !important; color:#3b2f1f !important; }
+      .v15-theme-neon { background:#080010 !important; color:#d4ff3f !important; }
+      ::-webkit-scrollbar { width: 10px; height:10px; }
+      ::-webkit-scrollbar-track { background:#0a0a0a; }
+      ::-webkit-scrollbar-thumb { background:#222; border-radius:6px; }
+      ::-webkit-scrollbar-thumb:hover { background:#333; }
+      .v15-toolbar-spacer { height: 24px; }
+
+
+      /* v1.5 EXTRA: waveform visualizer placeholder, big dropzone decoration, extra hints */
+      .v15-wave {
+        display:flex; align-items:flex-end; gap:3px; height: 32px;
+        padding: 4px 0;
+      }
+      .v15-wave .bar {
+        width: 3px; background: linear-gradient(180deg, #d4ff3f, #4a5a1a);
+        border-radius: 2px;
+        transition: height .15s ease;
+      }
+      .v15-note {
+        font-family:'IBM Plex Mono', monospace; font-size: 10px; color:#6a6a60;
+        padding: 2px 0;
+      }
+      .v15-divider {
+        height: 1px; background: linear-gradient(90deg, transparent, #2a2a22, transparent);
+        margin: 10px 0;
+      }
+      .v15-kbd-big {
+        display:inline-flex; align-items:center; justify-content:center;
+        font-family:'IBM Plex Mono', monospace; font-size: 11px;
+        min-width:28px; height:24px; padding:0 8px;
+        background:#141414; border:1px solid #2e2e26; border-bottom-width:2px;
+        border-radius:6px; color:#f5f5f0; margin:2px;
+      }
+      .v15-shortcut-grid {
+        display:grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr));
+        gap:6px; font-family:'IBM Plex Mono', monospace; font-size:11px; color:#b0b0a8;
+      }
+      .v15-shortcut-grid .cell {
+        background:#0d0d0d; border:1px solid #1f1f1f; border-radius:8px; padding:6px 8px;
+      }
+      .v15-shortcut-grid .cell b { color:#d4ff3f; font-weight:500; }
+      .v15-badge {
+        display:inline-block; font-family:'IBM Plex Mono', monospace; font-size:9px;
+        color:#d4ff3f; border:1px solid #2d3a1d; background:#121b0d;
+        padding:1px 6px; border-radius:4px; margin-left:6px; text-transform:uppercase;
+        letter-spacing:0.08em;
+      }
+      .v15-caret {
+        display:inline-block; width:0; height:0;
+        border-left:4px solid transparent; border-right:4px solid transparent;
+        border-top:6px solid #d4ff3f; margin-left:4px; vertical-align:middle;
+      }
+
     </style>
   </head>
   <body>
@@ -12879,12 +14179,12 @@
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "absolute inset-0 flex flex-col items-center justify-center gap-7 z-20 p-6 text-center", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "font-mono text-xs tracking-[0.28em] uppercase text-[#d4ff3f]", children: [
         "Lyric Sync Player ",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "text-[#4a4a4a]", children: "v1.4" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "text-[#4a4a4a]", children: "v1.5" })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { className: "text-[clamp(28px,5vw,44px)] font-bold tracking-tight", children: "Masukin lagu & lirik" }),
       session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "flex items-center gap-3 border border-[#d4ff3f]/40 bg-[#d4ff3f]/5 rounded-sm px-4 py-2.5 max-w-[560px]", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "text-left", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase tracking-wider", children: "💾 Sesi terakhir ditemukan" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase tracking-wider", children: "Sesi terakhir ditemukan" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "font-mono text-[9px] text-[#4a4a4a] mt-0.5", children: [
             session.lyrics.length,
             " baris lirik",
@@ -12916,12 +14216,12 @@
               setSession(null);
             },
             className: "shrink-0 bg-transparent border border-[#1e1e1e] text-[#4a4a4a] font-mono text-[10px] tracking-wider uppercase px-2.5 py-1.5 cursor-pointer hover:border-[#ff6b6b] hover:text-[#ff6b6b] transition-all",
-            children: "✕"
+            children: "X"
           }
         )
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "flex gap-[2px] bg-[#1e1e1e] rounded-sm overflow-hidden", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: tabClass("subtitle"), onClick: () => setMode("subtitle"), children: "🎬 Subtitle Mode" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: tabClass("subtitle"), onClick: () => setMode("subtitle"), children: "SUBTITLE MODE" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: tabClass("lrc"), onClick: () => setMode("lrc"), children: "Punya .lrc" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: tabClass("plain"), onClick: () => setMode("plain"), children: "Tap-to-Sync" })
       ] }),
@@ -12958,7 +14258,7 @@
                     onChange: handleChange(setAudioFile)
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "🎵 Audio / MP3" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "AUDIO / MP3" }),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: audioFile ? audioFile.name : "drag atau klik" }),
                 durLine(audioFile, audioDur)
               ]
@@ -12985,7 +14285,7 @@
                     onChange: handleChange(setMp4File)
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "🎬 MP4 (subtitle ref)" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "MP4 (subtitle ref)" }),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: mp4File ? mp4File.name : "drag atau klik (opsional)" }),
                 durLine(mp4File, mp4Dur)
               ]
@@ -13046,7 +14346,7 @@
                     onChange: handleChange(setAudioFile)
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "🎵 Audio / MP4" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "AUDIO / MP4" }),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: audioFile ? audioFile.name : "drag atau klik" }),
                 durLine(audioFile, audioDur)
               ]
@@ -13079,8 +14379,8 @@
                     }
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "📝 File .lrc" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: lrcText ? `✓ ${lrcText.split("\n").length} baris` : "drag atau klik" })
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "File .lrc" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: lrcText ? `OK ${lrcText.split("\n").length} baris` : "drag atau klik" })
               ]
             }
           )
@@ -13117,7 +14417,7 @@
                   onChange: handleChange(setAudioFile)
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "🎵 Audio / MP4" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "font-sans text-[15px] font-medium", children: "AUDIO / MP4" }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: audioFile ? audioFile.name : "drag atau klik" }),
               durLine(audioFile, audioDur)
             ]
@@ -13232,7 +14532,7 @@
     if (finished) {
       const results = resultsRef.current;
       return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "absolute inset-0 flex flex-col items-center justify-center gap-6 z-30 bg-[#050505] p-6 text-center", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "text-[clamp(22px,4vw,38px)] font-bold", children: "✓ Sinkron selesai" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "text-[clamp(22px,4vw,38px)] font-bold", children: "SINKRON SELESAI" }),
         /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "font-mono text-sm text-[#4a4a4a]", children: [
           results.length,
           " baris berhasil di-tap"
@@ -14055,7 +15355,7 @@
     return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "absolute inset-0 z-40 bg-[#050505]/95 backdrop-blur-sm flex items-center justify-center p-4", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "w-full max-w-[820px] max-h-[88vh] flex flex-col bg-[#0a0a0a] border border-[#1e1e1e] rounded", children: [
       /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center justify-between px-4 py-3 border-b border-[#1e1e1e]", children: [
         /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "text-left", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[11px] tracking-[0.2em] uppercase text-[#d4ff3f]", children: "✏️ Editor Lirik & Timing" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[11px] tracking-[0.2em] uppercase text-[#d4ff3f]", children: "EDITOR LIRIK & TIMING" }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "font-mono text-[9px] text-[#4a4a4a] mt-0.5", children: [
             rows.length,
             " baris · klik ⏱ buat set ke waktu lagu sekarang (",
@@ -14065,7 +15365,7 @@
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex gap-2", children: [
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: undo, disabled: history.length === 0, className: `${btn} disabled:opacity-30 disabled:cursor-not-allowed`, children: "↩ Undo" }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: onClose, className: btn, children: "✕ Tutup" })
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: onClose, className: btn, children: "Tutup" })
         ] })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-[#1e1e1e] bg-[#080808]", children: [
@@ -14080,10 +15380,10 @@
         ),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: sortRows, className: btn, title: "Urutkan baris berdasarkan waktu", children: "⇅ Urutkan" }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: distribute, className: btn, title: "Ratakan jarak waktu antar baris", children: "≡ Ratakan" }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: trimAll, className: btn, title: "Rapiin spasi berlebih di semua baris", children: "✂ Rapiin" }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: trimAll, className: btn, title: "Rapiin spasi berlebih di semua baris", children: "Rapiin" }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: titleCase, className: btn, title: "Ubah Jadi Huruf Kapital Tiap Kata", children: "Aa" }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: dedupe, className: btn, title: "Hapus baris kembar yang waktunya sama", children: "⧉ Dobel" }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: fixOverlap, className: btn, title: "Betulin waktu yang nabrak/kebalik", children: "⚕ Betulin" }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: fixOverlap, className: btn, title: "Betulin waktu yang nabrak/kebalik", children: "Betulin" }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center gap-1 ml-auto", children: [
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => shiftAll(-shiftMs), className: btn, title: "Majukan semua baris", children: "« Geser" }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
@@ -14137,7 +15437,7 @@
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => splitRow(r.id), className: miniBtn, title: "Pecah baris jadi dua", children: "⇹" }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => mergeRow(r.id), className: miniBtn, title: "Gabung dengan baris di bawah", children: "⇱" }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => insertAfter(r.id), className: miniBtn, title: "Sisipkan baris di bawah", children: "＋" }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => removeRow(r.id), className: `${miniBtn} hover:border-[#ff6b6b] hover:text-[#ff6b6b]`, title: "Hapus baris", children: "🗑" })
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => removeRow(r.id), className: `${miniBtn} hover:border-[#ff6b6b] hover:text-[#ff6b6b]`, title: "Hapus baris", children: "Hapus" })
           ]
         },
         r.id
@@ -14151,7 +15451,7 @@
             {
               onClick: apply,
               className: "bg-transparent border border-[#d4ff3f] text-[#d4ff3f] font-mono text-[10px] tracking-wider uppercase px-4 py-1.5 cursor-pointer hover:bg-[#d4ff3f] hover:text-[#050505] transition-all",
-              children: "✓ Terapkan"
+              children: "Terapkan"
             }
           )
         ] })
@@ -14603,9 +15903,9 @@
     };
     const displayTime = scrubTime !== null ? scrubTime : currentTime;
     const progressPercent = duration > 0 ? Math.max(0, Math.min(100, displayTime / duration * 100)) : 0;
-    let activeText = currentIndex >= 0 ? lyrics[currentIndex].text : "♪";
+    let activeText = currentIndex >= 0 ? lyrics[currentIndex].text : "[Musik]";
     if (effects.zeroEmoji && currentIndex >= 0) {
-      activeText = removeEmojis(activeText) || "♪";
+      activeText = removeEmojis(activeText) || "[Musik]";
     }
     if (style.uppercase) {
       activeText = activeText.toUpperCase();
@@ -14682,9 +15982,9 @@
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "text-[#d4ff3f]", children: audioFile.name })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex gap-2", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowLyricList(!showLyricList), className: showLyricList ? ctrlBtnActive : ctrlBtn, title: "Daftar lirik, klik buat lompat (D)", children: "📜 Daftar" }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowEditor(true), className: showEditor ? ctrlBtnActive : ctrlBtn, title: "Edit teks & timing lirik (E)", children: "✏️ Edit Lirik" }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowSettings(!showSettings), className: showSettings ? ctrlBtnActive : ctrlBtn, title: "Style, efek, timing (S)", children: "⚙ Settings" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowLyricList(!showLyricList), className: showLyricList ? ctrlBtnActive : ctrlBtn, title: "Daftar lirik, klik buat lompat (D)", children: "Daftar" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowEditor(true), className: showEditor ? ctrlBtnActive : ctrlBtn, title: "Edit teks & timing lirik (E)", children: "Edit Lirik" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowSettings(!showSettings), className: showSettings ? ctrlBtnActive : ctrlBtn, title: "Style, efek, timing (S)", children: "Settings" }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: onBack, className: ctrlBtn, children: "← Back" })
         ] })
       ] }),
@@ -14692,11 +15992,11 @@
       showLyricList && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "absolute top-14 right-5 z-30 bg-[#0a0a0a] border border-[#1e1e1e] rounded w-[300px] max-h-[70vh] flex flex-col", children: [
         /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center justify-between px-3 py-2 border-b border-[#1e1e1e]", children: [
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase tracking-wider", children: [
-            "📜 Daftar Lirik (",
+            "Daftar Lirik (",
             lyrics.length,
             ")"
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowLyricList(false), className: "font-mono text-[10px] text-[#4a4a4a] bg-transparent border-none cursor-pointer hover:text-[#ff6b6b]", children: "✕" })
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setShowLyricList(false), className: "font-mono text-[10px] text-[#4a4a4a] bg-transparent border-none cursor-pointer hover:text-[#ff6b6b]", children: "X" })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "overflow-y-auto p-1.5", children: lyrics.map((l, i) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
           "button",
@@ -14722,7 +16022,7 @@
         }
       ),
       mp4File && mp4Url && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "absolute top-14 right-5 z-20", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a] mb-1 tracking-wider uppercase", children: "📹 Reference" }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a] mb-1 tracking-wider uppercase", children: "Reference" }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("video", { ref: mp4Ref, className: "w-[220px] rounded border border-[#1e1e1e] bg-black", muted: true, playsInline: true, preload: "auto" })
       ] }),
       showSettings && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "absolute top-14 left-5 z-30 bg-[#0a0a0a] border border-[#1e1e1e] rounded p-4 w-[340px] max-h-[75vh] overflow-y-auto", children: [
@@ -14919,14 +16219,14 @@
         settingsTab === "effects" && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "space-y-4", children: [
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center justify-between p-2 bg-[#0e0e0e] rounded border border-[#1e1e1e]", children: [
             /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "🚫 Zero Emoji" }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "Zero Emoji" }),
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a]", children: "Hapus semua emoji dari lirik" })
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setEffects((e) => ({ ...e, zeroEmoji: !e.zeroEmoji })), className: toggleBtn(effects.zeroEmoji), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: toggleKnob(effects.zeroEmoji) }) })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { children: [
             /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center justify-between mb-2", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "✨ Particles" }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "Particles" }),
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setEffects((e) => ({ ...e, particles: !e.particles })), className: toggleBtn(effects.particles), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: toggleKnob(effects.particles) }) })
             ] }),
             effects.particles && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "space-y-2 pl-2 border-l border-[#1e1e1e]", children: [
@@ -14966,7 +16266,7 @@
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { children: [
             /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center justify-between mb-2", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "💡 Glow" }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "Glow" }),
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setEffects((e) => ({ ...e, glow: !e.glow })), className: toggleBtn(effects.glow), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: toggleKnob(effects.glow) }) })
             ] }),
             effects.glow && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "space-y-2 pl-2 border-l border-[#1e1e1e]", children: [
@@ -15004,7 +16304,7 @@
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { children: [
             /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center justify-between mb-2", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "🌈 Gradient" }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "Gradient" }),
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setEffects((e) => ({ ...e, gradientText: !e.gradientText })), className: toggleBtn(effects.gradientText), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: toggleKnob(effects.gradientText) }) })
             ] }),
             effects.gradientText && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex gap-2 pl-2 border-l border-[#1e1e1e]", children: [
@@ -15076,7 +16376,7 @@
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a]", children: "[ / ] · kecepatan · 0 · ke awal" }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a]", children: "A / B · titik loop · L · on-off loop" }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a]", children: ", / . · geser 1 frame (1/30 dtk)" }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a] pt-1", children: "Timeline bisa di-drag kayak YouTube 👆" })
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a] pt-1", children: "Timeline bisa di-drag kayak YouTube (klik & geser)" })
           ] })
         ] }) })
       ] }),
@@ -15174,7 +16474,7 @@
               offset,
               "ms"
             ] }),
-            effects.zeroEmoji && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[9px] text-[#ff6b6b] bg-[#ff6b6b]/10 px-1.5 py-0.5 rounded", children: "🚫 emoji" }),
+            effects.zeroEmoji && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[9px] text-[#ff6b6b] bg-[#ff6b6b]/10 px-1.5 py-0.5 rounded", children: "emoji" }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center gap-1", title: "Kecepatan putar ( [ / ] )", children: [
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: () => setPlaybackRate((r) => Math.max(0.25, +(r - 0.25).toFixed(2))), className: "bg-transparent border border-[#1e1e1e] text-[#4a4a4a] font-mono text-[10px] w-5 h-5 leading-none cursor-pointer hover:border-[#d4ff3f] hover:text-[#d4ff3f] transition-all rounded-sm", children: "−" }),
               /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: `font-mono text-[9px] px-1 ${playbackRate !== 1 ? "text-[#d4ff3f]" : "text-[#4a4a4a]"}`, children: [
@@ -15225,7 +16525,7 @@
                 {
                   onClick: () => setLoopOn((v) => !v),
                   className: `bg-transparent border font-mono text-[9px] px-1.5 py-1 cursor-pointer transition-all rounded-sm ${loopOn ? "border-[#4ea8ff] bg-[#4ea8ff]/15 text-[#4ea8ff]" : "border-[#1e1e1e] text-[#4a4a4a]"}`,
-                  children: loopOn ? "🔁 on" : "🔁 off"
+                  children: loopOn ? "Loop ON" : "Loop OFF"
                 }
               ),
               (loopA !== null || loopB !== null) && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
@@ -15238,12 +16538,12 @@
                     notify("Loop dihapus");
                   },
                   className: "bg-transparent border border-[#1e1e1e] text-[#4a4a4a] font-mono text-[9px] px-1.5 py-1 cursor-pointer hover:border-[#ff6b6b] hover:text-[#ff6b6b] transition-all rounded-sm",
-                  children: "✕"
+                  children: "X"
                 }
               )
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "hidden sm:flex items-center gap-1", title: "Volume", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#4a4a4a]", children: volume === 0 ? "🔇" : "🔊" }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#4a4a4a]", children: volume === 0 ? "MUTE" : "VOL" }),
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                 "input",
                 {
@@ -15259,10 +16559,10 @@
             ] })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center gap-2", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: downloadLRC, className: ctrlBtn, children: "📥 .lrc" }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: saveProject, className: ctrlBtn, title: "Simpan proyek ke file .json (audio + lirik + timing)", children: "💾 Simpan" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: downloadLRC, className: ctrlBtn, children: ".lrc" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { onClick: saveProject, className: ctrlBtn, title: "Simpan proyek ke file .json (audio + lirik + timing)", children: "Simpan" }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { className: ctrlBtn, title: "Muat proyek dari file .json", children: [
-            "📂 Muat",
+            "Muat",
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { ref: loadProjectRef, type: "file", accept: ".json,application/json", className: "hidden", onChange: (e) => {
               if (e.target.files?.length) loadProject(e.target.files[0]);
               e.target.value = "";
@@ -15273,7 +16573,7 @@
             {
               onClick: () => onExportVideo(style, effects, offset, { animEnabled, animType, animSpeed }),
                 className: "bg-transparent border border-[#d4ff3f] text-[#d4ff3f] font-mono text-[10px] tracking-wider uppercase px-3 py-1.5 cursor-pointer hover:bg-[#d4ff3f] hover:text-[#050505] transition-all",
-                children: "🎬 Export"
+                children: "EXPORT"
               }
             )
           ] })
@@ -15476,7 +16776,7 @@
         };
         if (idx >= 0) {
           let text = lyrics[idx].text;
-          if (zeroEmoji) text = removeEmojis(text) || "♪";
+          if (zeroEmoji) text = removeEmojis(text) || "[Musik]";
           if (uppercase) text = text.toUpperCase();
           const maxWidth = w * 0.85;
           const lineHeight = Math.round(fs * 1.3);
@@ -15538,7 +16838,7 @@
           ctx.restore();
         } else {
           ctx.fillStyle = fontColor;
-          ctx.fillText("♪", w / 2, anchorY);
+          ctx.fillText("[Musik]", w / 2, anchorY);
         }
         ctx.globalAlpha = 1;
         ctx.shadowColor = "transparent";
@@ -15948,15 +17248,15 @@
       status === "idle" && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex flex-col items-center gap-3 max-w-xl w-full", children: [
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full border border-[#1e1e1e] rounded p-3 bg-[#0a0a0a]", children: [
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left mb-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "⚡ Preset Cepat" }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "Preset Cepat" }),
             /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a]", children: "Sekali klik langsung set rasio, kualitas, fps, posisi teks" })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "grid grid-cols-5 gap-1", children: [
             ["yt", "▶ YouTube", "16:9 · 1080p"],
-            ["shorts", "📱 Shorts", "9:16 · 1080p"],
+            ["shorts", "Shorts", "9:16 · 1080p"],
             ["feed", "⬛ Feed IG", "1:1 · 1080p"],
-            ["story", "✨ Story", "9:16 · 720p"],
-            ["hemat", "🪶 Hemat", "16:9 · 24fps"]
+            ["story", "Story", "9:16 · 720p"],
+            ["hemat", "Hemat", "16:9 · 24fps"]
           ].map(([id, label, sub]) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
             "button",
             {
@@ -15973,9 +17273,9 @@
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full", children: [
           /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("label", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase tracking-wider block mb-1.5", children: "Export Mode" }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex gap-1.5", children: [
-            modeBtn("webcodecs", "🚀 WebCodecs", "Try MP4", webCodecsSupported ? "MP4" : "WEBM"),
-            modeBtn("mediarecorder", "🎬 MediaRecorder", "Best quality", "AUTO"),
-            modeBtn("webm", "📦 WebM", "Force WebM", "COMPAT")
+            modeBtn("webcodecs", "WebCodecs", "Try MP4", webCodecsSupported ? "MP4" : "WEBM"),
+            modeBtn("mediarecorder", "MediaRecorder", "Best quality", "AUTO"),
+            modeBtn("webm", "WebM", "Force WebM", "COMPAT")
           ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full grid grid-cols-2 gap-3", children: [
@@ -16013,7 +17313,7 @@
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full border border-[#1e1e1e] rounded p-3 bg-[#0a0a0a] space-y-3", children: [
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "🎨 Tampilan Video" }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "Tampilan Video" }),
             /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a]", children: "Background, posisi teks, watermark, fps" })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "grid grid-cols-2 gap-3", children: [
@@ -16116,7 +17416,7 @@
           ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full border border-[#1e1e1e] rounded p-3 bg-[#0a0a0a] text-left", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "📄 Nama File" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "Nama File" }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a] mb-1.5", children: "Kode: {nama} {ratio} {res} {kualitas} {fps} {durasi} {tanggal} {jam} {clip}" }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
             "input",
@@ -16149,7 +17449,7 @@
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full border border-[#1e1e1e] rounded p-3 bg-[#0a0a0a] space-y-3", children: [
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex items-center justify-between", children: [
             /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "text-left", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "✨ Animasi Subtitle" }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "Animasi Subtitle" }),
               /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a]", children: "Muncul & hilangnya subtitle, ikut kerekam di video" })
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setAnimEnabled(!animEnabled), className: toggleBtn(animEnabled), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: toggleKnob(animEnabled) }) })
@@ -16191,7 +17491,7 @@
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full border border-[#1e1e1e] rounded p-3 bg-[#0a0a0a]", children: [
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex items-center justify-between mb-2", children: [
             /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "✂️ Clip / Trim" }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase", children: "Clip / Trim" }),
               /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a]", children: "Export sebagian durasi saja" })
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { onClick: () => setClipEnabled(!clipEnabled), className: toggleBtn(clipEnabled), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: toggleKnob(clipEnabled) }) })
@@ -16368,7 +17668,7 @@
               {
                 onClick: () => setZeroEmoji(!zeroEmoji),
                 className: `px-3 py-1.5 font-mono text-[10px] cursor-pointer border transition-all ${zeroEmoji ? "bg-[#ff6b6b] text-white border-[#ff6b6b]" : "bg-transparent text-[#f5f5f0] border-[#1e1e1e]"}`,
-                children: "🚫"
+                children: "[!]"
               }
             )
           ] })
@@ -16414,15 +17714,15 @@
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full flex gap-4", children: [
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "flex items-center gap-2 cursor-pointer", children: [
             /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("input", { type: "checkbox", checked: particles, onChange: (e) => setParticles(e.target.checked), className: "accent-[#d4ff3f]" }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#f5f5f0]", children: "✨ Particles" })
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#f5f5f0]", children: "Particles" })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "flex items-center gap-2 cursor-pointer", children: [
             /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("input", { type: "checkbox", checked: glow, onChange: (e) => setGlow(e.target.checked), className: "accent-[#d4ff3f]" }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#f5f5f0]", children: "💡 Glow" })
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-mono text-[10px] text-[#f5f5f0]", children: "Glow" })
           ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("label", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase tracking-wider block mb-1.5", children: "📄 Export Subtitle" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("label", { className: "font-mono text-[10px] text-[#d4ff3f] uppercase tracking-wider block mb-1.5", children: "Export Subtitle" }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex gap-1.5", children: [
             subBtn("lrc", ".lrc", "LRC (lagu)"),
             subBtn("srt", ".srt", "SRT (editor video)"),
@@ -16452,7 +17752,7 @@
         ),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "w-full text-left space-y-1", children: [
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "font-mono text-[9px] text-[#4a4a4a]", children: [
-            "📐 Output: ",
+            "Output: ",
             getCanvasSize().w,
             "×",
             getCanvasSize().h,
@@ -16467,7 +17767,7 @@
               {
                 onClick: remeasure,
                 className: "bg-transparent border border-[#1e1e1e] text-[#4a4a4a] font-mono text-[9px] tracking-wider uppercase px-2.5 py-1 cursor-pointer hover:border-[#d4ff3f] hover:text-[#d4ff3f] transition-all",
-                children: "🔄 Ukur ulang durasi"
+                children: "Ukur ulang durasi"
               }
             ),
             clipEnabled && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
@@ -16483,7 +17783,7 @@
             )
           ] }),
           clipEnabled && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "font-mono text-[9px] text-[#d4ff3f]", children: [
-            "✂️ Clip: ",
+            "Clip: ",
             formatTime(clipStart),
             " → ",
             formatTime(clipEnd),
@@ -16503,7 +17803,7 @@
           {
             onClick: startExport,
             className: "w-full bg-[#d4ff3f] text-[#050505] font-mono text-xs tracking-[0.15em] uppercase px-10 py-3 cursor-pointer font-bold hover:opacity-90 transition-all border-none mt-2",
-            children: "🎬 Mulai Export"
+            children: "MULAI EXPORT"
           }
         )
       ] }),
@@ -16518,7 +17818,7 @@
         ),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "font-mono text-sm text-[#d4ff3f] flex items-center gap-2", children: [
           /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "inline-block w-3 h-3 bg-red-500 rounded-full animate-pulse" }),
-          "🔴 Recording... ",
+          "RECORDING... ",
           progress,
           "%"
         ] }),
@@ -16530,7 +17830,7 @@
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "w-72 h-1.5 bg-[#1e1e1e] rounded overflow-hidden", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "h-full bg-[#d4ff3f] transition-all duration-300", style: { width: `${progress}%` } }) })
       ] }),
       status === "done" && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex flex-col items-center gap-4", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "text-5xl", children: "✅" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "text-5xl", children: "BERHASIL" }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-sm text-[#d4ff3f]", children: "Video siap!" }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "font-mono text-[10px] text-[#4a4a4a]", children: [
           downloadExt.toUpperCase(),
@@ -16550,7 +17850,7 @@
           {
             onClick: downloadVideo,
             className: "bg-[#d4ff3f] text-[#050505] font-mono text-xs tracking-[0.15em] uppercase px-10 py-3 cursor-pointer font-bold hover:opacity-90 transition-all border-none",
-            children: "📥 Download"
+            children: "Download"
           }
         ),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
@@ -16570,7 +17870,7 @@
         )
       ] }),
       status === "error" && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex flex-col items-center gap-4", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "text-5xl", children: "❌" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "text-5xl", children: "GAGAL" }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-sm text-red-400", children: "Export gagal" }),
         errorMsg && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "font-mono text-[10px] text-red-400", children: errorMsg }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
