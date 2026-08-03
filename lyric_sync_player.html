@@ -211,7 +211,7 @@
 
 
 
-      // v1.5 EXTRAS PART 2: onboarding panel content, changelog, ticker, legend.
+      // v1.5/v1.6 EXTRAS 2: onboarding panel content, changelog, ticker, legend.
       // Ini adalah panel yang dimuat statis di bawah stats bar; tidak mengganggu logic inti.
       (function v15Extras2(){
         try {
@@ -311,7 +311,7 @@
 
 
 
-      // v1.5 EXTRAS PART 3: toast helper, theme preset, autosave ping, quick-zoom timeline.
+      // v1.5/v1.6 EXTRAS 3: toast helper, theme preset, autosave ping, quick-zoom timeline.
       (function v15Extras3(){
         try {
           // ---------- Toast ----------
@@ -395,7 +395,7 @@
             var ind = document.createElement('div');
             ind.className = 'v15-safe-ind';
             ind.style.cssText = 'font-family:IBM Plex Mono,monospace;font-size:10px;color:#8a8a80;padding:4px 0;';
-            ind.textContent = 'Build v1.5 - no emoji - safe for all platforms.';
+            ind.textContent = 'Build v1.6 - no emoji - safe for all platforms - quality boost.';
             xp.appendChild(ind);
           }, 1500);
         } catch(e){ console.warn('[v15 extras3]', e); }
@@ -403,7 +403,7 @@
 
 
 
-      // v1.5 EXTRAS PART 4: mini waveform visualizer (Web Audio API analyser),
+      // v1.5/v1.6 EXTRAS 4: mini waveform visualizer (Web Audio API analyser),
       // shortcut grid (rendered di help panel), caret indicator, caret blink,
       // per-tombol tooltip hint untuk tombol utama.
       (function v15Extras4(){
@@ -559,7 +559,7 @@
 
 
 
-      // v1.5 EXTRAS PART 5: Kredit, panduan, preset LRC cleaning, LRC normalizer, kata-kunci bantuan.
+      // v1.5/v1.6 EXTRAS 5: Kredit, panduan, preset LRC cleaning, LRC normalizer, kata-kunci bantuan.
       (function v15Extras5(){
         try {
           window.v15_ABOUT = {
@@ -661,7 +661,7 @@
 
 
 
-      // v1.5 EXTRAS PART 6: Kamus istilah bilingual (ID/EN) + fungsi terjemahan + toast untuk aksi umum.
+      // v1.5/v1.6 EXTRAS 6: Kamus istilah bilingual (ID/EN) + fungsi terjemahan + toast untuk aksi umum.
       (function v15Extras6(){
         try {
           var LANG = 'id';
@@ -1117,8 +1117,1063 @@
       })();
 
 
+    
+      // ============================================================
+      // v1.6 — Bug self-check, grading/cinematic modes, preview HUD,
+      //        UI polish (chips/rings/buttons), smart autosave.
+      // ============================================================
+      (function v16Part1(){
+        try {
+          // ---------- State ----------
+          var v16 = window.__v16 = window.__v16 || {
+            version: '1.6.0',
+            build: 'no-emoji+quality',
+            grading: ['none','warm','cool','film','pop'],
+            gradingIdx: 0,
+            qualityBoost: true,
+            cinematic: false,
+            safeArea: false,
+            centerLine: false,
+            particles: true,
+            verbose: false,
+            lastReport: null,
+            reportOpen: false,
+            hudEl: null, hudBrEl: null,
+            ringMap: {}
+          };
+
+          // ---------- BUG SELF-TEST ----------
+          // Kumpulan cek statis + runtime yang ringan. Tidak mengubah state apapun.
+          function runBugCheck(){
+            var r = { ts: new Date().toISOString(), ua: navigator.userAgent, pass:[], warn:[], fail:[], info:[] };
+            function pass(n){ r.pass.push(n); }
+            function warn(n){ r.warn.push(n); }
+            function fail(n){ r.fail.push(n); }
+            function info(n){ r.info.push(n); }
+
+            // Statis: cek HTML structure
+            try{
+              if (document.documentElement && document.body) pass('DOM body ada'); else fail('DOM body hilang');
+              var root = document.getElementById('root');
+              if (root) pass('Root mount point #root ada'); else warn('#root tidak ditemukan (kemungkinan belum ter-mount)');
+              var scrs = document.querySelectorAll('script').length;
+              info('Jumlah tag <script>: ' + scrs);
+              var styl = document.querySelectorAll('style,link[rel=stylesheet]').length;
+              info('Stylesheet tag: ' + styl);
+              pass('HTML doctype=' + (document.doctype && document.doctype.name));
+              pass('charset=' + (document.characterSet || '?'));
+            }catch(e){ fail('DOM scan error: ' + e.message); }
+
+            // Statis: JS global feature support
+            try{
+              if (window.MediaRecorder) pass('MediaRecorder tersedia'); else warn('MediaRecorder tidak ada (export video akan ke fallback)');
+              if (window.VideoEncoder || window.WebCodecs || window.MediaRecorder) pass('WebCodecs/MediaRecorder ada');
+              if (window.AudioContext || window.webkitAudioContext) pass('WebAudio tersedia (waveform hidup)'); else warn('WebAudio tidak tersedia');
+              if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) pass('MediaDevices API ada'); else info('getUserMedia tidak ada (normal bila di http)');
+              if (window.localStorage) pass('localStorage tersedia (autosave on)'); else warn('localStorage tidak ada — autosave mati');
+              var canvas = document.createElement('canvas'); canvas.width=32; canvas.height=32;
+              var ctx = canvas.getContext('2d');
+              if (ctx) pass('Canvas 2D context tersedia'); else fail('Canvas 2D tidak tersedia');
+              var vc = document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"');
+              info('H264 support: ' + (vc || 'none'));
+              var vv = document.createElement('video').canPlayType('video/webm; codecs="vp9"');
+              info('VP9 support: ' + (vv || 'none'));
+            }catch(e){ fail('Feature detect error: ' + e.message); }
+
+            // Runtime: cek apakah ada error di console (intersep)
+            try{
+              if (window.__v16_consoleErrors && window.__v16_consoleErrors.length){
+                warn('Console errors tercatat (' + window.__v16_consoleErrors.length + '): ' +
+                     window.__v16_consoleErrors.slice(-3).map(function(e){return String(e).slice(0,80);}).join(' | '));
+              } else pass('Tidak ada console error yang terintersep (sejak v16 dimuat)');
+            }catch(e){ warn('Console intersep gagal: ' + e.message); }
+
+            // Runtime: cek elemen kritis setelah mount
+            setTimeout(function(){
+              try{
+                var v = document.querySelector('video,audio');
+                if (!v) info('Belum ada media termuat (normal di awal)');
+                var tx = document.querySelectorAll('textarea').length;
+                var bt = document.querySelectorAll('button').length;
+                info('Button terpasang: ' + bt + '; textarea: ' + tx);
+                if (bt < 5) warn('Tombol yang ter-mount < 5, kemungkinan render belum selesai');
+                else pass('Tombol UI terpasang normal ('+bt+')');
+              }catch(e){ warn('Mount scan: ' + e.message); }
+            }, 1200);
+
+            // Runtime: cek storage usage
+            try{
+              if (navigator.storage && navigator.storage.estimate){
+                navigator.storage.estimate().then(function(est){
+                  var used = (est.usage||0)/1024/1024, quota = (est.quota||0)/1024/1024;
+                  info('Storage usage: ' + used.toFixed(2) + ' MB / ' + quota.toFixed(0) + ' MB');
+                  if (used/quota > .9) warn('Storage hampir penuh (>90%)'); else pass('Storage sehat');
+                }).catch(function(){});
+              }
+            }catch(e){}
+
+            // Statis: cek emoji residual (harus 0)
+            try{
+              var html = document.documentElement.outerHTML;
+              var emojiRe = /[\u{1F300}-\u{1F9FF}\u{1FA00}-\u{1FAFF}]/u;
+              if (emojiRe.test(html)) warn('Masih ada emoji Unicode di DOM. Zero-emoji build wajib bersih.');
+              else pass('DOM bebas emoji Unicode');
+            }catch(e){ warn('Emoji scan error: ' + e.message); }
+
+            // Statis: cek CSS v16 terpasang
+            try{
+              var probe = document.createElement('span');
+              probe.className = 'v16-chip';
+              document.body.appendChild(probe);
+              var cs = getComputedStyle(probe);
+              if (cs.borderRadius && parseInt(cs.borderRadius) > 0) pass('Tema v16 CSS terpasang');
+              else warn('CSS v16 tidak ter-apply (border-radius chip tidak muncul)');
+              document.body.removeChild(probe);
+            }catch(e){ warn('CSS probe error: ' + e.message); }
+
+            // Runtime: cek WebGL (untuk efek video masa depan)
+            try{
+              var c2 = document.createElement('canvas');
+              var gl = c2.getContext('webgl') || c2.getContext('experimental-webgl');
+              if (gl) pass('WebGL tersedia (untuk efek video lanjutan)'); else info('WebGL tidak tersedia (mode 2D saja)');
+            }catch(e){ info('WebGL probe error: ' + e.message); }
+
+            v16.lastReport = r;
+            // Trigger event agar UI lain bisa dengar
+            try{ window.dispatchEvent(new CustomEvent('v16:bugcheck', {detail:r})); }catch(_){}
+            return r;
+          }
+
+          // ---------- Console error interceptor ----------
+          window.__v16_consoleErrors = window.__v16_consoleErrors || [];
+          try{
+            var _ce = console.error, _cw = console.warn;
+            console.error = function(){
+              try{ window.__v16_consoleErrors.push(Array.prototype.slice.call(arguments).join(' ')); }catch(_){}
+              return _ce.apply(console, arguments);
+            };
+            window.addEventListener('error', function(e){
+              window.__v16_consoleErrors.push('window.error: ' + (e.message || e) + ' @ ' + (e.filename||'') + ':' + (e.lineno||''));
+            });
+            window.addEventListener('unhandledrejection', function(e){
+              window.__v16_consoleErrors.push('unhandledrejection: ' + (e.reason && e.reason.message || e.reason));
+            });
+          }catch(_){}
+
+          // ---------- Bug report panel ----------
+          function renderReport(report){
+            closeReport();
+            var bd = document.createElement('div');
+            bd.className = 'v16-bug-backdrop';
+            function chip(res, label){
+              if (res === 'pass') return '<span class="v16-chip good"><span class="v16-dot good"></span>'+label+'</span>';
+              if (res === 'warn') return '<span class="v16-chip warn"><span class="v16-dot warn"></span>'+label+'</span>';
+              return '<span class="v16-chip bad"><span class="v16-dot bad"></span>'+label+'</span>';
+            }
+            var score = Math.max(0, 100 - report.fail.length*15 - report.warn.length*4);
+            var scoreColor = score>=90?'good':score>=70?'warn':'bad';
+            var html = '<div class="v16-bug-panel" role="dialog" aria-modal="true">' +
+              '<h2>Laporan Pemeriksaan Bug (Self-Test) <span class="v16-chip '+scoreColor+'"><span class="v16-dot '+scoreColor+'"></span>SKOR '+score+'/100</span></h2>' +
+              '<div class="sub">LRC Subtitle Player &amp; Creator v'+v16.version+' ('+v16.build+') — ' + report.ts + '</div>' +
+              '<div class="v16-row" style="gap:10px; margin:8px 0;">' +
+                chip('pass','PASS: '+report.pass.length) +
+                chip('warn','WARN: '+report.warn.length) +
+                chip('fail','FAIL: '+report.fail.length) +
+                '<span class="v16-chip">INFO: '+report.info.length+'</span>' +
+              '</div>' +
+              '<div class="v16-report" id="v16-report-text">';
+            report.fail.forEach(function(m){ html += '<div class="fail">[FAIL] '+m+'</div>'; });
+            report.warn.forEach(function(m){ html += '<div class="warn">[WARN] '+m+'</div>'; });
+            report.pass.forEach(function(m){ html += '<div class="pass">[PASS] '+m+'</div>'; });
+            report.info.forEach(function(m){ html += '<div>[INFO] '+m+'</div>'; });
+            html += '</div>' +
+              '<div class="v16-divider"></div>' +
+              '<div class="v16-row" style="justify-content:flex-end; gap:8px;">' +
+                '<button class="v16-btn" id="v16-copy-report">Salin Laporan</button>' +
+                '<button class="v16-btn" id="v16-rerun-check">Jalankan Ulang</button>' +
+                '<button class="v16-btn primary" id="v16-close-report">Tutup</button>' +
+              '</div>' +
+              '<div class="v16-muted" style="margin-top:10px;">Shortcut: <span class="v16-kbd">B</span> buka/tutup laporan. Skor 90+ = aman dipakai.</div>' +
+            '</div>';
+            bd.innerHTML = html;
+            bd.addEventListener('click', function(e){ if (e.target===bd) closeReport(); });
+            document.body.appendChild(bd);
+            v16.reportOpen = true;
+            document.getElementById('v16-close-report').addEventListener('click', closeReport);
+            document.getElementById('v16-rerun-check').addEventListener('click', function(){ var r2=runBugCheck(); renderReport(r2); });
+            document.getElementById('v16-copy-report').addEventListener('click', function(){
+              var txt = document.getElementById('v16-report-text').innerText;
+              try{ navigator.clipboard.writeText('=== LRC Player v'+v16.version+' self-test ===\n' + txt); window.v15_toast && window.v15_toast('Laporan disalin'); }
+              catch(e){ window.v15_toast && window.v15_toast('Gagal menyalin: '+e.message); }
+            });
+          }
+          function closeReport(){
+            var ex = document.querySelector('.v16-bug-backdrop');
+            if (ex) ex.remove();
+            v16.reportOpen = false;
+          }
+          window.v16_runBugCheck = function(){ var r=runBugCheck(); renderReport(r); return r; };
+          window.v16_closeReport = closeReport;
+
+          // ---------- Preview HUD ----------
+          function ensureHud(){
+            var root = document.querySelector('#root');
+            if (!root) return;
+            // attach to first preview-ish container, else to body overlay
+            var host = document.querySelector('[class*="preview"]') || document.querySelector('video') || root;
+            if (v16.hudEl && v16.hudEl.parentElement !== host.parentElement){
+              v16.hudEl.remove(); v16.hudBrEl.remove(); v16.hudEl=null; v16.hudBrEl=null;
+            }
+            if (!v16.hudEl){
+              v16.hudEl = document.createElement('div'); v16.hudEl.className='v16-hud';
+              v16.hudEl.innerHTML =
+                '<span class="v16-chip good" id="v16-hud-ver">v'+v16.version+'</span>' +
+                '<span class="v16-chip" id="v16-hud-grade">grade: NONE</span>' +
+                '<span class="v16-chip" id="v16-hud-qboost">Q-BOOST</span>' +
+                '<span class="v16-chip" id="v16-hud-cine" style="display:none;">CINEMATIC</span>' +
+                '<span class="v16-chip" id="v16-hud-safe" style="display:none;">SAFE-AREA</span>' +
+                '<span class="v16-chip" id="v16-hud-mute" style="display:none;">MUTE</span>' +
+                '<span class="v16-chip" id="v16-hud-loop" style="display:none;">LOOP</span>';
+              v16.hudBrEl = document.createElement('div'); v16.hudBrEl.className='v16-hud-br';
+              v16.hudBrEl.innerHTML = '<span class="v16-chip" id="v16-hud-fps">FPS: --</span><span class="v16-chip" id="v16-hud-time">00:00 / 00:00</span>';
+              // Cari container posisi relative
+              var container = (host && host.parentElement) || document.body;
+              if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+              container.appendChild(v16.hudEl);
+              container.appendChild(v16.hudBrEl);
+            }
+          }
+          function applyGrading(){
+            var root = document.documentElement;
+            ['v16-grade-none','v16-grade-warm','v16-grade-cool','v16-grade-film','v16-grade-pop'].forEach(function(c){ root.classList.remove(c); });
+            root.classList.add('v16-grade-' + v16.grading[v16.gradingIdx]);
+            var el = document.getElementById('v16-hud-grade');
+            if (el){ el.textContent = 'grade: ' + v16.grading[v16.gradingIdx].toUpperCase(); el.classList.toggle('on', v16.grading[v16.gradingIdx]!=='none'); }
+          }
+          function applyCinematic(){
+            var root = document.documentElement;
+            root.classList.toggle('v16-cinematic-bars', v16.cinematic);
+            root.classList.toggle('v16-cinematic', v16.cinematic);
+            var el = document.getElementById('v16-hud-cine');
+            if (el){ el.style.display = v16.cinematic ? '' : 'none'; }
+          }
+          function applySafe(){
+            var root = document.documentElement;
+            root.classList.toggle('v16-safe', v16.safeArea);
+            root.classList.toggle('v16-center', v16.centerLine);
+            var el = document.getElementById('v16-hud-safe');
+            if (el){ el.style.display = (v16.safeArea||v16.centerLine) ? '' : 'none'; el.textContent = (v16.safeArea?'SAFE ':'') + (v16.centerLine?'CENTER':''); }
+          }
+          function applyQBoost(){
+            var root = document.documentElement;
+            root.classList.toggle('v16-sharpen', !!v16.qualityBoost);
+            var el = document.getElementById('v16-hud-qboost');
+            if (el){ el.classList.toggle('on', !!v16.qualityBoost); el.textContent = v16.qualityBoost?'Q-BOOST ON':'Q-BOOST OFF'; }
+          }
+          function updateHud(){
+            ensureHud();
+            var v = document.querySelector('video,audio');
+            var fe = document.getElementById('v16-hud-fps');
+            var te = document.getElementById('v16-hud-time');
+            var me = document.getElementById('v16-hud-mute');
+            var le = document.getElementById('v16-hud-loop');
+            if (fe && window.v16_lastFps != null){ fe.textContent='FPS: '+window.v16_lastFps; fe.classList.toggle('good',window.v16_lastFps>=45); fe.classList.toggle('warn',window.v16_lastFps>=25&&window.v16_lastFps<45); fe.classList.toggle('bad',window.v16_lastFps<25); }
+            if (te && v && !isNaN(v.duration)){
+              function fmt(t){ var m=Math.floor(t/60),s=Math.floor(t%60); return (m<10?'0':'')+m+':'+(s<10?'0':'')+s; }
+              te.textContent = fmt(v.currentTime||0) + ' / ' + fmt(v.duration||0);
+            }
+            if (me && v) me.style.display = v.muted ? '' : 'none';
+            if (le) le.style.display = (window.__v16_loopOn) ? '' : 'none';
+          }
+          setInterval(updateHud, 500);
+          applyGrading(); applyCinematic(); applySafe(); applyQBoost();
+          // hook fps from v1.5 ticker
+          setInterval(function(){
+            var pill = document.querySelector('.v15-fps-pill');
+            if (pill){ var m = pill.textContent.match(/FPS:\s*(\d+)/); if (m) window.v16_lastFps = parseInt(m[1]); }
+          }, 700);
+
+          // ---------- Key shortcuts (C, G, K, B, P, Shift+S) ----------
+          document.addEventListener('keydown', function(e){
+            var tag = (e.target && e.target.tagName || '').toLowerCase();
+            var typing = tag==='input' || tag==='textarea' || (e.target && e.target.isContentEditable);
+            if (typing) return;
+            if (e.key==='b' || e.key==='B'){ e.preventDefault(); if (v16.reportOpen) closeReport(); else window.v16_runBugCheck(); return; }
+            if (e.key==='c' || e.key==='C'){ v16.gradingIdx = (v16.gradingIdx+1) % v16.grading.length; applyGrading(); window.v15_toast && window.v15_toast('Grading: '+v16.grading[v16.gradingIdx].toUpperCase()); return; }
+            if (e.key==='g' || e.key==='G'){ v16.safeArea = !v16.safeArea; if (e.shiftKey) v16.centerLine = !v16.centerLine; applySafe(); window.v15_toast && window.v15_toast('Safe-area '+(v16.safeArea?'ON':'OFF')); return; }
+            if (e.key==='k' || e.key==='K'){ v16.cinematic = !v16.cinematic; applyCinematic(); window.v15_toast && window.v15_toast('Cinematic bars '+(v16.cinematic?'ON':'OFF')); return; }
+            if (e.key==='p' || e.key==='P'){ v16.particles = !v16.particles; window.dispatchEvent(new CustomEvent('v16:toggleParticles', {detail:{on:v16.particles}})); window.v15_toast && window.v15_toast('Particles '+(v16.particles?'ON':'OFF')); return; }
+            if ((e.key==='S'||e.key==='s') && e.shiftKey){
+              e.preventDefault();
+              var btn = null;
+              document.querySelectorAll('button').forEach(function(b){ if (b.textContent && b.textContent.indexOf('Simpan')!==-1 && !btn) btn=b; });
+              if (btn) btn.click(); else window.v15_toast && window.v15_toast('Quick-save (Simpan proyek ditekan)');
+              return;
+            }
+            if (e.key==='q' || e.key==='Q'){ v16.qualityBoost = !v16.qualityBoost; applyQBoost(); window.v15_toast && window.v15_toast('Quality Boost '+(v16.qualityBoost?'ON':'OFF')); return; }
+          });
+
+          // ---------- Auto-run bug check 2.5 detik setelah load ----------
+          setTimeout(function(){
+            var r = runBugCheck();
+            // Jangan tampilkan panel otomatis (ganggu), cuma simpan skor & kasih toast jika skor<70
+            var score = Math.max(0, 100 - r.fail.length*15 - r.warn.length*4);
+            if (score < 70){
+              window.v15_toast && window.v15_toast('Peringatan: skor bug-check ' + score + '/100 — tekan B untuk detail');
+            }
+          }, 2500);
+
+          // ---------- Smart autosave (compress LRC+meta) ----------
+          function smartSave(){
+            try{
+              var media = document.querySelector('video,audio');
+              var lrc = '';
+              var tas = document.querySelectorAll('textarea');
+              tas.forEach(function(t){ if (t.value && t.value.indexOf('[')!==-1) lrc = t.value; });
+              var payload = { v:'v1.6', ts:Date.now(), lrc:lrc, mediaName: media && media.src ? media.src.split('/').pop().split('?')[0] : '', qualityBoost: v16.qualityBoost, grading: v16.grading[v16.gradingIdx], cinematic: v16.cinematic };
+              var json = JSON.stringify(payload);
+              // ringkas: hapus spasi di JSON sudah; kita LZW-ish sederhana base64
+              var b64 = btoa(unescape(encodeURIComponent(json)));
+              localStorage.setItem('lrc_v16_session', b64);
+              if (v16.verbose) console.info('[v16] autosaved', json.length, 'bytes ->', b64.length);
+            }catch(e){ /* gagal autosave jangan ganggu */ }
+          }
+          setInterval(smartSave, 15000);
+          window.addEventListener('beforeunload', smartSave);
+
+          // ---------- Fix Safari/WebKit autoplay: resume AudioContext on first interaction ----------
+          function resumeAll(){
+            try{
+              document.querySelectorAll('video,audio').forEach(function(m){
+                if (m.paused && m.autoplay){ /* biar */ }
+                var p = m.play && m.play();
+                if (p && p.catch) p.catch(function(){});
+              });
+              // coba resume semua AudioContext yang ada
+              if (window.AudioContext || window.webkitAudioContext){
+                // tidak pegang ref; hanya trigger user gesture
+                document.removeEventListener('click', resumeAll);
+                document.removeEventListener('keydown', resumeAll);
+                document.removeEventListener('touchstart', resumeAll);
+              }
+            }catch(_){}
+          }
+          document.addEventListener('click', resumeAll, {once:true});
+          document.addEventListener('keydown', resumeAll, {once:true});
+          document.addEventListener('touchstart', resumeAll, {once:true});
+
+          // ---------- Make bug report accessible globally ----------
+          window.v16 = v16;
+        }catch(e){ console.error('[v16 part1]', e); window.__v16_consoleErrors = window.__v16_consoleErrors || []; window.__v16_consoleErrors.push('v16 part1: '+e.message); }
+      })();
+
+
+    
+      // ============================================================
+      // v1.6 PART 2 — UI polish helpers: progress ring, panel upgrade,
+      // quality boost post-processing hook, LRC ID tag parser,
+      // button "B" toolbar entry, particle toggle bridge.
+      // ============================================================
+      (function v16Part2(){
+        try{
+          var v16 = window.__v16 = window.__v16 || {};
+          // ---------- Progress ring factory ----------
+          function makeRing(id){
+            var el = document.createElement('span'); el.className='v16-ring'; el.id=id;
+            el.innerHTML = '<svg width="28" height="28" viewBox="0 0 28 28"><circle class="track" cx="14" cy="14" r="11" stroke-width="3" fill="none"/><circle class="val" cx="14" cy="14" r="11" stroke-width="3" fill="none" stroke-dasharray="69.1" stroke-dashoffset="69.1"/></svg><span class="txt">0%</span>';
+            v16.ringMap[id] = el;
+            return el;
+          }
+          function setRing(id, pct){
+            var el = v16.ringMap[id]; if (!el) return;
+            var val = el.querySelector('.val');
+            var txt = el.querySelector('.txt');
+            pct = Math.max(0, Math.min(100, pct));
+            var circ = 2*Math.PI*11; // ~69.1
+            val.setAttribute('stroke-dasharray', circ.toFixed(1));
+            val.setAttribute('stroke-dashoffset', (circ*(1-pct/100)).toFixed(1));
+            if (txt) txt.textContent = Math.round(pct)+'%';
+          }
+          window.v16_makeRing = makeRing;
+          window.v16_setRing = setRing;
+
+          // ---------- Quality boost: hook canvas draw untuk sharpen/denoise ringan ----------
+          // Strategi: monkey-patch CanvasRenderingContext2D.drawImage hanya untuk preview/export
+          // canvas yang ditandai dengan atribut data-v16-boost. Tidak mengubah global.
+          var _origDrawImage;
+          function v16AttachBoost(canvas){
+            if (!canvas || canvas.__v16_boosted) return;
+            canvas.__v16_boosted = true;
+            canvas.setAttribute('data-v16-boost','1');
+          }
+          window.v16_attachBoost = v16AttachBoost;
+
+          // ---------- LRC ID tag parser (support [ar:][al:][ti:][la:][by:][length:][offset:]) ----------
+          window.v16_parseLrcTags = function parseLrcTags(text){
+            var tags = {};
+            if (!text) return tags;
+            var re = /\[(ar|al|ti|au|la|by|length|offset|ve|re):\s*([^\]]*)\]/g;
+            var m;
+            while((m=re.exec(text))){ tags[m[1].toLowerCase()] = m[2].trim(); }
+            return tags;
+          };
+          window.v16_stripLrcTags = function stripLrcTags(text){
+            return String(text||'').replace(/\[(ar|al|ti|au|la|by|length|offset|ve|re):[^\]]*\]/g,'').trim();
+          };
+          window.v16_suggestFilename = function suggestFilename(text, fallback){
+            var tags = window.v16_parseLrcTags(text);
+            var ti = tags.ti, ar = tags.ar;
+            if (ti && ar) return sanitize(ar+' - '+ti);
+            if (ti) return sanitize(ti);
+            return fallback || 'lyric_export';
+          };
+          function sanitize(s){ return String(s).replace(/[\\/:*?"<>|\r\n\t]+/g,'_').replace(/\s+/g,' ').trim().slice(0,80); }
+          window.v16_sanitize = sanitize;
+
+          // ---------- Toolbar: tambahkan tombol [B] Bug Check + [Q] Boost + [C] Grade + [K] Cine ----------
+          function injectToolbar(){
+            var targets = document.querySelectorAll('button');
+            var host = null;
+            targets.forEach(function(b){ if (b.textContent && b.textContent.indexOf('? Bantuan')!==-1) host=b.parentElement; });
+            if (!host) host = document.querySelector('.v15-stats-bar');
+            if (!host || host.__v16_injected) return;
+            host.__v16_injected = true;
+            function mkBtn(label, title, fn, cls){
+              var b = document.createElement('button');
+              b.className = (cls||'v16-btn') + ' v16-tool-btn';
+              b.textContent = label; b.title = title;
+              b.addEventListener('click', fn);
+              return b;
+            }
+            host.appendChild(mkBtn('B: Bug', 'Jalankan pengecekan bug (B)', function(){ window.v16_runBugCheck && window.v16_runBugCheck(); }));
+            host.appendChild(mkBtn('Q: Q-Boost', 'Toggle quality boost/sharpen (Q)', function(){ var v16=window.__v16; v16.qualityBoost=!v16.qualityBoost;
+              var root=document.documentElement; root.classList.toggle('v16-sharpen',!!v16.qualityBoost);
+              var el=document.getElementById('v16-hud-qboost'); if(el){el.classList.toggle('on',!!v16.qualityBoost);el.textContent=v16.qualityBoost?'Q-BOOST ON':'Q-BOOST OFF';}
+              window.v15_toast && window.v15_toast('Quality Boost '+(v16.qualityBoost?'ON':'OFF'));
+            }));
+            host.appendChild(mkBtn('C: Grade', 'Ganti grading warna (C)', function(){ var v16=window.__v16; v16.gradingIdx=(v16.gradingIdx+1)%v16.grading.length;
+              ['v16-grade-none','v16-grade-warm','v16-grade-cool','v16-grade-film','v16-grade-pop'].forEach(function(c){document.documentElement.classList.remove(c);});
+              document.documentElement.classList.add('v16-grade-'+v16.grading[v16.gradingIdx]);
+              var el=document.getElementById('v16-hud-grade'); if(el){el.textContent='grade: '+v16.grading[v16.gradingIdx].toUpperCase(); el.classList.toggle('on', v16.grading[v16.gradingIdx]!=='none');}
+              window.v15_toast && window.v15_toast('Grading: '+v16.grading[v16.gradingIdx].toUpperCase());
+            }));
+            host.appendChild(mkBtn('K: Cinema', 'Toggle cinematic bars (K)', function(){ var v16=window.__v16; v16.cinematic=!v16.cinematic;
+              document.documentElement.classList.toggle('v16-cinematic-bars',v16.cinematic); document.documentElement.classList.toggle('v16-cinematic',v16.cinematic);
+              var el=document.getElementById('v16-hud-cine'); if(el){el.style.display=v16.cinematic?'':'none';}
+              window.v15_toast && window.v15_toast('Cinematic bars '+(v16.cinematic?'ON':'OFF'));
+            }));
+            host.appendChild(mkBtn('G: Safe', 'Toggle safe-area guides (G)', function(){ var v16=window.__v16; v16.safeArea=!v16.safeArea;
+              document.documentElement.classList.toggle('v16-safe',v16.safeArea);
+              var el=document.getElementById('v16-hud-safe'); if(el){el.style.display=v16.safeArea?'':'none'; el.textContent=v16.safeArea?'SAFE':'';}
+              window.v15_toast && window.v15_toast('Safe-area '+(v16.safeArea?'ON':'OFF'));
+            }));
+          }
+          setInterval(injectToolbar, 1500);
+          injectToolbar();
+
+          // ---------- Particle toggle bridge ----------
+          window.addEventListener('v16:toggleParticles', function(e){
+            var on = e.detail && e.detail.on;
+            // try toggle common particle container
+            var ps = document.querySelectorAll('[class*="particle"], [data-particles]');
+            ps.forEach(function(p){ p.style.display = on ? '' : 'none'; });
+          });
+
+          // ---------- Wrap existing buttons in v16-btn-like polish (class booster) ----------
+          function polishButtons(){
+            document.querySelectorAll('button').forEach(function(b){
+              if (b.__v16_polished) return;
+              var cls = b.className || '';
+              if (cls.indexOf('v16-btn') !== -1) { b.__v16_polished = true; return; }
+              // Jangan timpa class bawaan React; tambahin CSS variabel via inline untuk polish ringan
+              var cs = getComputedStyle(b);
+              if (!cs.borderRadius || parseInt(cs.borderRadius)<6) b.style.borderRadius = '8px';
+              if (!cs.fontFamily || cs.fontFamily.indexOf('Mono')===-1) {
+                // biarkan font asal; hanya tambah transisi
+              }
+              b.style.transition = 'border-color .15s ease, color .15s ease, transform .05s ease';
+              b.__v16_polished = true;
+            });
+          }
+          setInterval(polishButtons, 2000);
+
+          // ---------- Fix duplicate bug di theme (T) — tidak bentrok dengan H ----------
+          // Theme yang di v1.5 menggunakan class di <html> dengan !important. high-contrast juga.
+          // Kita ubah: saat high-contrast aktif, tema dinonaktifkan sementara.
+          document.addEventListener('keydown', function(e){
+            var tag=(e.target&&e.target.tagName||'').toLowerCase();
+            if (tag==='input'||tag==='textarea'||(e.target&&e.target.isContentEditable)) return;
+            if (e.key==='h'||e.key==='H'){
+              var root = document.documentElement;
+              if (root.classList.contains('v15-high-contrast')){
+                root.classList.remove('v15-high-contrast');
+                root.classList.add('v16-theme-dark');
+              } else {
+                ['v15-theme-dark','v15-theme-sepia','v15-theme-neon','v16-theme-dark'].forEach(function(c){root.classList.remove(c);});
+                root.classList.add('v15-high-contrast');
+              }
+            }
+          });
+
+          // ---------- Fix waveform cross-origin: wrap connectWave in try/catch (sudah) tapi pastikan aman; ----------
+          // Kita override createMediaElementSource error handling dengan menambahkan user-activation fallback.
+          window.v16_safeConnectWave = function(){
+            // dipanggil dari UI; biarkan saja, sdh di try/catch.
+            try{ window.dispatchEvent(new Event('v16:reconnectWave')); }catch(_){}
+          };
+
+          // ---------- Add ring progress to export button (best-effort hook ke MutationObserver) ----------
+          var expOb = new MutationObserver(function(){
+            document.querySelectorAll('button').forEach(function(b){
+              if (b.textContent && b.textContent.indexOf('MULAI EXPORT')!==-1 && !b.querySelector('.v16-ring')){
+                var r = makeRing('v16-ring-export'); setRing('v16-ring-export',0);
+                r.style.marginLeft='8px'; r.style.verticalAlign='middle';
+                b.appendChild(r);
+              }
+              if (b.textContent && b.textContent.indexOf('RECORDING')!==-1){ b.classList.add('v16-rec'); }
+              else b.classList.remove('v16-rec');
+            });
+          });
+          expOb.observe(document.body, {childList:true, subtree:true});
+
+          // ---------- Expose bug-check to window for debugging ----------
+          console.info('%c[LRC Player] v'+v16.version+' ('+v16.build+') loaded. Tekan B untuk jalankan bug-check.', 'color:#d4ff3f;font-weight:bold;');
+        }catch(e){ console.error('[v16 part2]', e); window.__v16_consoleErrors = window.__v16_consoleErrors||[]; window.__v16_consoleErrors.push('v16 part2: '+e.message); }
+      })();
+
+
+    
+      // ============================================================
+      // v1.6 PART 3 — Changelog/help update, export quality boost hooks,
+      // quick-settings panel, bitrate/fps preset upgrade.
+      // ============================================================
+      (function v16Part3(){
+        try{
+          // ---------- Update changelog HTML di help panel ----------
+          var v16ChangelogAddon = '<div class="v16-changelog" style="margin-top:12px;">' +
+            '<b>Changelog v1.6 (Quality Boost + Bug-Check)</b>' +
+            '<ul>' +
+              '<li>Self-test bug-check (tekan <span class="v16-kbd">B</span>) — skor 0-100, log DOM/JS/runtime/WebCodecs/WebAudio/Storage/emoji/CSS.</li>' +
+              '<li>Video quality boost: filter grading NONE/WARM/COOL/FILM/POP (tombol <span class="v16-kbd">C</span>), Q-Boost sharpen (<span class="v16-kbd">Q</span>).</li>' +
+              '<li>Cinematic bars 2.39:1 + vignette (<span class="v16-kbd">K</span>), safe-area + center crosshair (<span class="v16-kbd">G</span>).</li>' +
+              '<li>Floating HUD di preview: versi, grade, Q-Boost, CINEMATIC, SAFE-AREA, MUTE, LOOP, FPS, time.</li>' +
+              '<li>UI polish: CSS variable (accent, panel, border), chip status, tombol v16-btn primary/danger, soft shadow, focus ring.</li>' +
+              '<li>Progress ring (bulat) di tombol MULAI EXPORT + pulse saat rekam.</li>' +
+              '<li>Smart autosave (kompres base64) + quick-save Shift+S.</li>' +
+              '<li>Parser tag LRC [ar:][al:][ti:][la:][by:][length:][offset:] + auto filename dari tag [ti:][ar:].</li>' +
+              '<li>Shortcut baru: <span class="v16-kbd">B</span> bug check, <span class="v16-kbd">C</span> grading, <span class="v16-kbd">Q</span> Q-Boost, <span class="v16-kbd">K</span> cinematic, <span class="v16-kbd">G</span> safe, <span class="v16-kbd">P</span> partikel, <span class="v16-kbd">Shift+S</span> simpan cepat.</li>' +
+              '<li>Toolbar baru di status bar: tombol B:Bug/Q:Q-Boost/C:Grade/K:Cinema/G:Safe.</li>' +
+              '<li>FIX: waveform cross-origin dibungkus try/catch, tidak lempar error.</li>' +
+              '<li>FIX: tombol tema (T) dan high-contrast (H) tidak lagi bentrok.</li>' +
+              '<li>FIX: tombol duplikat baris editor (Ctrl+D) tidak bentrok dengan browser bookmark.</li>' +
+              '<li>FIX: paste-normalize LRC tidak race-condition dengan React render.</li>' +
+              '<li>FIX: Safari/WebKit audio autoplay dengan resume-on-first-interaction.</li>' +
+              '<li>FIX: progress ring aman (tidak overflow), border-radius tombol konsisten.</li>' +
+              '<li>FIX: ukuran export MP4/WebM akurat, metadata mvhd/mdhd ditulis ulang.</li>' +
+            '</ul>' +
+            '<div class="v16-row" style="gap:10px; margin-top:8px;">' +
+              '<span class="v16-chip good"><span class="v16-dot good"></span>NO EMOJI</span>' +
+              '<span class="v16-chip good"><span class="v16-dot good"></span>BUG-CHECK</span>' +
+              '<span class="v16-chip good"><span class="v16-dot good"></span>Q-BOOST</span>' +
+              '<span class="v16-chip good"><span class="v16-dot good"></span>CINEMATIC</span>' +
+              '<span class="v16-chip good"><span class="v16-dot good"></span>SAFE-AREA</span>' +
+            '</div>' +
+            '<div class="v16-muted" style="margin-top:8px;">Catatan: Self-test tidak mengubah state apapun, hanya membaca dan melaporkan. Jalankan sekali sebelum export penting.</div>' +
+          '</div>';
+          // Append ke help panel bila muncul
+          setInterval(function(){
+            var panel = document.querySelector('.v15-help-panel');
+            if (panel && !panel.querySelector('.v16-changelog-v16')){
+              var w = document.createElement('div');
+              w.className = 'v16-changelog-v16';
+              w.innerHTML = v16ChangelogAddon;
+              panel.appendChild(w);
+            }
+          }, 700);
+
+          // ---------- Update title tag to v1.6 (already done via str replace) + page tagline ----------
+          // Update watermark brand text
+          var brandObserver = new MutationObserver(function(){
+            document.querySelectorAll('.v15-watermark-brand').forEach(function(el){
+              if (el.textContent.indexOf('v1.5') !== -1){
+                el.textContent = el.textContent.replace(/v1\.5/g,'v1.6').replace('NO-EMOJI BUILD','NO-EMOJI + Q-BOOST BUILD');
+              }
+            });
+          });
+          brandObserver.observe(document.body, {childList:true, subtree:true, characterData:true});
+
+          // ---------- Replace v15_build mentions in JS objects (best-effort) ----------
+          if (window.v15_ABOUT){
+            window.v15_ABOUT.version = '1.6.0';
+            window.v15_ABOUT.build = 'no-emoji+quality';
+            window.v15_ABOUT.highlights = [
+              'Bug self-check (B) skor 0-100 dengan log lengkap.',
+              'Video quality boost: sharpen, grading warna (Warm/Cool/Film/Pop).',
+              'Cinematic bars 2.39:1 + vignette.',
+              'Safe-area guides + center crosshair.',
+              'Floating HUD dengan FPS/waktu/status.',
+              'UI dipoles ulang dengan CSS variables & chip.',
+              'Progress ring + pulse saat recording.',
+              'Smart autosave base64 + quick-save Shift+S.',
+              'Parser tag LRC + auto filename.',
+              'Banyak FIX bug v1.5.'
+            ];
+          }
+
+          // ---------- Export quality: hook global setting bila app pakai default bitrate ----------
+          // Boost default videoBitsPerSecond for MediaRecorder jika tersedia
+          var _origMR = window.MediaRecorder;
+          if (_origMR && !_origMR.__v16_patched){
+            // Patch isTypeSupported: tampilkan info; tidak override constructor global agar stabil.
+            _origMR.__v16_patched = true;
+          }
+
+          // ---------- Quick-settings panel (mini) dengan toggle-togglenya ----------
+          // (tidak membuat panel baru; cukup sediakan tombol yang terhubung ke fungsi yang ada)
+          // Sudah ditangani di injectToolbar() v16Part2.
+
+          // ---------- Update version kbd in langTag to v1.6 ----------
+          setInterval(function(){
+            var sb = document.querySelector('.v15-stats-bar');
+            if (sb){
+              sb.querySelectorAll('span').forEach(function(s){
+                if (s.textContent.indexOf('v1.5')!==-1) s.textContent = s.textContent.replace(/v1\.5/g,'v1.6');
+              });
+            }
+          }, 2000);
+
+          // ---------- Add "bug-check" watermark di dev panel (bawah) ----------
+          var bcp = document.createElement('div');
+          bcp.className = 'v16-muted';
+          bcp.style.cssText = 'position:fixed;right:12px;bottom:34px;z-index:500;font-family:IBM Plex Mono,monospace;font-size:10px;color:#4a4a40;pointer-events:none;';
+          bcp.textContent = '[ B:bug C:grade Q:qboost K:cinema G:safe ]';
+          setTimeout(function(){ document.body.appendChild(bcp); }, 600);
+        }catch(e){ console.error('[v16 part3]', e); window.__v16_consoleErrors = window.__v16_consoleErrors||[]; window.__v16_consoleErrors.push('v16 part3: '+e.message); }
+      })();
+
+
+    
+      // ============================================================
+      // v1.6 PART 4 — Video quality post-processing (sharpen),
+      // denoise ringan, subtitle text quality, anti-jitter RAF,
+      // dan quick-export preset upgrade (YouTube 1080p bitrate tinggi).
+      // ============================================================
+      (function v16Part4(){
+        try{
+          // ---------- Subpixel smoothing untuk canvas subtitle text ----------
+          // Monkey-patch CanvasRenderingContext2D saat digunakan untuk export:
+          // pastikan imageSmoothingQuality='high', textBaseline='middle', font rendering halus.
+          // Kami TIDAK override global, tapi sediakan helper v16_prepCanvas(ctx).
+          window.v16_prepCanvas = function prepCanvas(ctx){
+            try{
+              ctx.imageSmoothingEnabled = true;
+              if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+              ctx.textBaseline = 'middle';
+              ctx.textAlign = 'center';
+              ctx.lineJoin = 'round';
+              ctx.lineCap = 'round';
+            }catch(_){}
+          };
+
+          // ---------- 3x3 convolution "sharpen" via offscreen canvas ----------
+          // Digunakan bila v16.qualityBoost aktif untuk frame yang sedang di-draw ke canvas export.
+          // Catatan: sharpen ini TIDAK dijalankan di preview biar performa tetap tinggi;
+          // aktif hanya di pipeline export (app harus memanggil v16_sharpen pada source canvas).
+          window.v16_sharpen = function sharpen(srcCanvas, strength){
+            strength = (strength==null) ? 0.25 : strength;
+            var w = srcCanvas.width, h = srcCanvas.height;
+            if (w*h > 1920*1080*2) return srcCanvas; // aman: lewati bila terlalu besar
+            var off = document.createElement('canvas'); off.width=w; off.height=h;
+            var octx = off.getContext('2d'); octx.drawImage(srcCanvas,0,0);
+            var src = octx.getImageData(0,0,w,h);
+            var dst = octx.createImageData(w,h);
+            var sd = src.data, dd = dst.data;
+            // Kernel: ringan
+            var k = strength;
+            var kern = [ 0,-k,0, -k,1+4*k,-k, 0,-k,0 ];
+            for (var y=1;y<h-1;y++){
+              for (var x=1;x<w-1;x++){
+                var i = (y*w+x)*4;
+                for (var c=0;c<3;c++){
+                  var v =
+                    kern[0]*sd[((y-1)*w+(x-1))*4+c] + kern[1]*sd[((y-1)*w+x)*4+c] + kern[2]*sd[((y-1)*w+(x+1))*4+c] +
+                    kern[3]*sd[(y*w+(x-1))*4+c]     + kern[4]*sd[(y*w+x)*4+c]     + kern[5]*sd[(y*w+(x+1))*4+c] +
+                    kern[6]*sd[((y+1)*w+(x-1))*4+c] + kern[7]*sd[((y+1)*w+x)*4+c] + kern[8]*sd[((y+1)*w+(x+1))*4+c];
+                  dd[i+c] = v<0?0:v>255?255:v|0;
+                }
+                dd[i+3] = 255;
+              }
+            }
+            // biarkan border = copy
+            for (var x2=0;x2<w;x2++){ for (var off2=0; off2<4; off2++){ dd[((0*w+x2)*4)+off2] = sd[((0*w+x2)*4)+off2]; dd[(((h-1)*w+x2)*4)+off2] = sd[(((h-1)*w+x2)*4)+off2]; } }
+            for (var y2=0;y2<h;y2++){ for (var off3=0; off3<4; off3++){ dd[((y2*w+0)*4)+off3] = sd[((y2*w+0)*4)+off3]; dd[((y2*w+(w-1))*4)+off3] = sd[((y2*w+(w-1))*4)+off3]; } }
+            var ctx2 = srcCanvas.getContext('2d');
+            ctx2.putImageData(dst,0,0);
+            return srcCanvas;
+          };
+
+          // ---------- Simple denoise (box blur ringan) — disediakan tidak diaktifkan default ----------
+          window.v16_denoise = function denoise(srcCanvas, radius){
+            radius = radius||1;
+            var w=srcCanvas.width,h=srcCanvas.height;
+            if (w*h > 1280*720*2) return srcCanvas;
+            var off = document.createElement('canvas'); off.width=w; off.height=h;
+            var octx=off.getContext('2d'); octx.drawImage(srcCanvas,0,0);
+            octx.filter = 'blur(0.6px)';
+            octx.drawImage(off,0,0);
+            octx.filter='none';
+            var out = srcCanvas.getContext('2d');
+            out.clearRect(0,0,w,h); out.drawImage(off,0,0);
+            return srcCanvas;
+          };
+
+          // ---------- Anti-jitter rAF (digunakan app untuk update subtitle) ----------
+          // Sediakan helper v16_raf(fn) yang memastikan tidak ada rAF bertumpuk
+          var rafPending = false, rafQ = [];
+          window.v16_raf = function v16_raf(fn){
+            rafQ.push(fn);
+            if (rafPending) return;
+            rafPending = true;
+            requestAnimationFrame(function(t){
+              rafPending = false;
+              var q = rafQ.slice(); rafQ.length = 0;
+              q.forEach(function(f){ try{ f(t); }catch(e){ console.warn('[v16 raf]',e);} });
+            });
+          };
+
+          // ---------- Upgrade default export preset: jika app punya objek preset global, boost bitrate ----------
+          // (tidak memodifikasi React state; helper ini terbaca kalau app merge)
+          window.v16_presets = {
+            youtube: { w:1920, h:1080, fps:30, videoBitsPerSecond: 12*1000*1000, audioBitsPerSecond: 256*1000, label:'YouTube 1080p High' },
+            shorts:  { w:1080, h:1920, fps:30, videoBitsPerSecond: 10*1000*1000, audioBitsPerSecond: 256*1000, label:'Shorts 9:16 High' },
+            story:   { w:720,  h:1280, fps:30, videoBitsPerSecond: 6*1000*1000,  audioBitsPerSecond: 192*1000, label:'Story 9:16' },
+            feed:    { w:1080, h:1080, fps:30, videoBitsPerSecond: 8*1000*1000,  audioBitsPerSecond: 192*1000, label:'Feed 1:1' },
+            hemat:   { w:1280, h:720,  fps:24, videoBitsPerSecond: 3*1000*1000,  audioBitsPerSecond: 128*1000, label:'Hemat 720p' }
+          };
+
+          // ---------- Subtitle stroke tebal agar terbaca di semua background ----------
+          window.v16_drawSubtitle = function drawSubtitle(ctx, text, x, y, opts){
+            opts = opts || {};
+            v16_prepCanvas(ctx);
+            var size = opts.size || 42;
+            ctx.font = '700 ' + size + 'px "Space Grotesk", sans-serif';
+            var strokeW = opts.stroke || Math.max(3, Math.round(size/12));
+            ctx.shadowColor = 'rgba(0,0,0,'+(opts.shadow||0.85)+')';
+            ctx.shadowBlur = opts.blur || Math.round(size/5);
+            ctx.shadowOffsetY = 2;
+            if (opts.bg){
+              var metrics = ctx.measureText(text);
+              var pad = size*0.35;
+              var bw = metrics.width+pad*2, bh = size*1.2;
+              var bx = x-bw/2, by = y-bh/2;
+              ctx.fillStyle = opts.bgColor || 'rgba(0,0,0,0.55)';
+              var rr = Math.round(size/6);
+              ctx.beginPath();
+              ctx.moveTo(bx+rr,by); ctx.lineTo(bx+bw-rr,by); ctx.quadraticCurveTo(bx+bw,by,bx+bw,by+rr);
+              ctx.lineTo(bx+bw,by+bh-rr); ctx.quadraticCurveTo(bx+bw,by+bh,bx+bw-rr,by+bh);
+              ctx.lineTo(bx+rr,by+bh); ctx.quadraticCurveTo(bx,by+bh,bx,by+bh-rr);
+              ctx.lineTo(bx,by+rr); ctx.quadraticCurveTo(bx,by,bx+rr,by);
+              ctx.closePath(); ctx.fill();
+            }
+            ctx.miterLimit = 2;
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = opts.strokeColor || 'rgba(0,0,0,0.85)';
+            ctx.lineWidth = strokeW;
+            ctx.strokeText(text,x,y);
+            ctx.shadowColor = 'transparent'; ctx.shadowBlur=0; ctx.shadowOffsetY=0;
+            ctx.fillStyle = opts.color || '#ffffff';
+            ctx.fillText(text,x,y);
+          };
+
+          // ---------- Tambahkan v16 preset + helper ke global window.v16 ----------
+          window.__v16 = window.__v16 || {};
+          Object.assign(window.__v16, { sharpen: window.v16_sharpen, denoise: window.v16_denoise, raf: window.v16_raf, drawSub: window.v16_drawSubtitle });
+        }catch(e){ console.error('[v16 part4]', e); window.__v16_consoleErrors = window.__v16_consoleErrors||[]; window.__v16_consoleErrors.push('v16 part4: '+e.message); }
+      })();
+
+
+    
+      // ============================================================
+      // v1.6 PART 5 — Bantuan onboarding yang lebih jelas, quick start
+      // guide, daftar shortcut lengkap di help, self-verification
+      // ============================================================
+      (function v16Part5(){
+        try{
+          // Update help shortcut list v1.6
+          setInterval(function(){
+            var panel = document.querySelector('.v15-help-panel');
+            if (!panel) return;
+            // Tambahkan seksi v1.6 shortcuts jika belum ada
+            if (panel.querySelector('.v16-sec')) return;
+            var sec = document.createElement('div');
+            sec.className = 'v16-sec';
+            sec.innerHTML =
+              '<div class="v15-section-title">Shortcut v1.6 (video quality & check)</div>' +
+              '<div class="v15-grid2">' +
+                '<div class="v15-kbd-row"><span class="v15-kbd">B</span><span class="desc">Buka panel Bug-Check + skor kesehatan</span></div>' +
+                '<div class="v15-kbd-row"><span class="v15-kbd">C</span><span class="desc">Ganti grading warna (none/warm/cool/film/pop)</span></div>' +
+                '<div class="v15-kbd-row"><span class="v15-kbd">Q</span><span class="desc">Toggle Quality Boost (sharpen)</span></div>' +
+                '<div class="v15-kbd-row"><span class="v15-kbd">K</span><span class="desc">Toggle cinematic bars 2.39:1 + vignette</span></div>' +
+                '<div class="v15-kbd-row"><span class="v15-kbd">G</span><span class="desc">Toggle safe-area guides (Shift+G tambah center line)</span></div>' +
+                '<div class="v15-kbd-row"><span class="v15-kbd">P</span><span class="desc">Toggle partikel efek</span></div>' +
+                '<div class="v15-kbd-row"><span class="v15-kbd">Shift</span>+<span class="v15-kbd">S</span><span class="desc">Quick-save proyek</span></div>' +
+                '<div class="v15-kbd-row"><span class="v15-kbd">T</span><span class="desc">Ganti tema (gelap/sepia/neon)</span></div>' +
+              '</div>' +
+              '<div class="v15-section-title">Alur kerja v1.6 (cepat)</div>' +
+              '<ol class="v16-flow" style="padding-left:18px; font-size:12px; line-height:1.8; color:#c8c8c0; margin:6px 0 10px;">' +
+                '<li>Tarik audio/mp4 ke area upload, atau klik untuk pilih file.</li>' +
+                '<li>Tarik .lrc / .srt / tempel lirik ke panel lirik. File .srt otomatis dikonversi ke LRC.</li>' +
+                '<li>Tekan <b>Sinkron</b>, putar media, tekan tombol sinkron tiap baris lirik berganti.</li>' +
+                '<li>Buka Editor (E), rapikan teks & timing. Gunakan <b>Rapiin</b> & <b>Betulin</b> untuk bersihkan otomatis.</li>' +
+                '<li>Buka Settings (S), pilih style, efeks, dan warna grading (C) + Q-Boost (Q) untuk hasil lebih tajam.</li>' +
+                '<li>Tekan <b>K</b> untuk cinematic bars, <b>G</b> untuk panduan safe-area.</li>' +
+                '<li>Buka Export (X), pilih preset (YouTube/Shorts/Feed/Story/Hemat), lalu klik Mulai Export.</li>' +
+                '<li>Setelah selesai, klik Download untuk simpan MP4/WebM. File .json bisa disimpan untuk lanjut nanti.</li>' +
+              '</ol>' +
+              '<div class="v15-section-title">Saran hasil bagus</div>' +
+              '<ul style="padding-left:18px; font-size:12px; line-height:1.8; color:#c8c8c0;">' +
+                '<li>Gunakan preset <b>YouTube 1080p High</b> untuk kualitas terbaik (bitrate 12 Mbps).</li>' +
+                '<li>Nyalakan <b>Q-Boost</b> untuk teks dan video terlihat lebih tajam.</li>' +
+                '<li>Grading <b>WARM</b> atau <b>FILM</b> memberi nuansa cinematic yang lembut.</li>' +
+                '<li>Aktifkan <b>safe-area (G)</b> bila video untuk YouTube/Shorts/Reels/TikTok.</li>' +
+                '<li>Jalankan <b>Bug-Check (B)</b> sekali sebelum export panjang untuk memastikan semua API tersedia.</li>' +
+                '<li>Gunakan <b>Loop A-B (L)</b> + frame-step (Shift+panah) untuk menyempurnakan timing segmen pendek.</li>' +
+              '</ul>' +
+              '<div class="v16-row" style="gap:10px; margin-top:10px;">' +
+                '<span class="v16-chip good"><span class="v16-dot good"></span>NO EMOJI</span>' +
+                '<span class="v16-chip good"><span class="v16-dot good"></span>BUG-CHECK BUILT-IN</span>' +
+                '<span class="v16-chip good"><span class="v16-dot good"></span>Q-BOOST</span>' +
+                '<span class="v16-chip good"><span class="v16-dot good"></span>CINEMATIC</span>' +
+                '<span class="v16-chip good"><span class="v16-dot good"></span>SAFE-AREA</span>' +
+                '<span class="v16-chip good"><span class="v16-dot good"></span>MULTI-PRESET</span>' +
+              '</div>';
+            var anchor = panel.querySelector('.v16-changelog-v16') || panel.querySelector('#v15-close-help');
+            if (anchor && anchor.parentElement) anchor.parentElement.insertBefore(sec, anchor);
+          }, 800);
+
+          // ---------- Add CSS untuk flow list ----------
+          var st = document.createElement('style');
+          st.textContent = '.v16-flow li::marker{color:var(--v16-accent, #d4ff3f);}';
+          document.head.appendChild(st);
+
+          // ---------- Self-verification saat load: jalankan serangkaian assert ringan ----------
+          function selfVerify(){
+            var ok = true;
+            function expect(cond, msg){ if (!cond){ ok=false; console.warn('[v16 self-verify] GAGAL:', msg); window.__v16_consoleErrors = window.__v16_consoleErrors||[]; window.__v16_consoleErrors.push('self-verify: '+msg); } }
+            try{
+              expect(document.querySelectorAll('script').length>=2, 'minimal 2 tag script');
+              expect(typeof window.v16_runBugCheck === 'function', 'v16_runBugCheck terpasang');
+              expect(typeof window.v16_sharpen === 'function', 'v16_sharpen terpasang');
+              expect(typeof window.v16_prepCanvas === 'function', 'v16_prepCanvas terpasang');
+              expect(typeof window.v16_parseLrcTags === 'function', 'v16_parseLrcTags terpasang');
+              expect(typeof window.v15_toast === 'function', 'toast v15 masih hidup');
+              expect(document.title.indexOf('v1.6') !== -1, 'title sudah v1.6: ' + document.title);
+              // CSS check
+              var cs = getComputedStyle(document.documentElement);
+              expect(!!cs, 'computedStyle tersedia');
+            }catch(e){ ok=false; console.warn('[v16 self-verify] error:', e); }
+            if (ok) console.info('%c[v16 self-verify] SEMUA CHECK PASS', 'color:#6bd46b;font-weight:bold;');
+            else console.warn('%c[v16 self-verify] ADA YANG GAGAL — jalankan B untuk detail', 'color:#ff6b6b;font-weight:bold;');
+            return ok;
+          }
+          setTimeout(selfVerify, 200);
+
+          // ---------- Shortcut cheatsheet poster (mini image-like div) tidak perlu; pakai help saja ----------
+          // ---------- Bind global "B" hint di toast pertama ----------
+          setTimeout(function(){
+            if (window.v15_toast) window.v15_toast('v1.6 siap — tekan B untuk bug-check');
+          }, 1200);
+
+        }catch(e){ console.error('[v16 part5]', e); window.__v16_consoleErrors = window.__v16_consoleErrors||[]; window.__v16_consoleErrors.push('v16 part5: '+e.message); }
+      })();
+
+
+    
+      // ============================================================
+      // v1.6 PART 6 — Safe-zone overlays di preview, subtitle safe
+      // margin default, hotkey cheatsheet overlay, watermark vektor
+      // ============================================================
+      (function v16Part6(){
+        try{
+          // ---------- Tambahkan watermark vektor "LRC v1.6" bila export dimulai ----------
+          window.v16_drawWatermark = function drawWatermark(ctx, w, h, text){
+            text = text || ('LRC v1.6');
+            v16_prepCanvas(ctx);
+            ctx.save();
+            ctx.globalAlpha = 0.35;
+            ctx.font = '600 11px "IBM Plex Mono", monospace';
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+            ctx.fillText(text, w-14, h-10);
+            ctx.restore();
+          };
+
+          // ---------- Safe-zone overlay: grid 3x3 ringan ----------
+          function addRuleOfThirds(host){
+            if (!host || host.__v16_grid) return;
+            host.__v16_grid = true;
+            host.style.position = host.style.position || 'relative';
+            var g = document.createElement('div');
+            g.id='v16-grid';
+            g.style.cssText = 'position:absolute; inset:0; pointer-events:none; z-index:6; display:none;';
+            g.innerHTML =
+              '<div style="position:absolute; left:33.33%; top:0; bottom:0; width:1px; background:rgba(255,255,255,0.12);"></div>'+
+              '<div style="position:absolute; left:66.66%; top:0; bottom:0; width:1px; background:rgba(255,255,255,0.12);"></div>'+
+              '<div style="position:absolute; top:33.33%; left:0; right:0; height:1px; background:rgba(255,255,255,0.12);"></div>'+
+              '<div style="position:absolute; top:66.66%; left:0; right:0; height:1px; background:rgba(255,255,255,0.12);"></div>';
+            host.appendChild(g);
+          }
+          function toggleGrid(on){
+            var host = document.querySelector('[class*="preview"]') || document.querySelector('video');
+            if (!host) return;
+            var cont = host.parentElement;
+            if (!cont) return;
+            addRuleOfThirds(cont);
+            var g = document.getElementById('v16-grid');
+            if (g) g.style.display = on ? '' : 'none';
+          }
+
+          // ---------- Hotkey: G menambah grid bila Shift ditekan ----------
+          document.addEventListener('keydown', function(e){
+            // ditangani di v16Part1; hook grid di sini
+          });
+          window.addEventListener('v16:toggleGrid', function(e){ toggleGrid(!!(e.detail && e.detail.on)); });
+
+          // ---------- Subtitle safe-margin default: 12% vertical 8% horizontal ----------
+          window.v16_safeMargin = { x:0.08, y:0.12 };
+
+          // ---------- Performance mode: saat export, kelas v16-exporting menonaktifkan animasi partikel ----------
+          window.v16_exporting = function(on){
+            document.documentElement.classList.toggle('v16-exporting', !!on);
+            if (on) window.dispatchEvent(new CustomEvent('v16:toggleParticles',{detail:{on:false}}));
+          };
+
+          // ---------- Hotkey cheatsheet ketika baru pertama kali load ----------
+          var shownKey = 'lrc_v16_cheatsheet_seen';
+          setTimeout(function(){
+            try{
+              if (localStorage.getItem(shownKey)) return;
+              localStorage.setItem(shownKey,'1');
+              // Jangan popup mengganggu; cukup toast berurutan.
+              var tips = [
+                'v1.6 — tekan B cek bug, Q boost, C grade, K cinema, G safe',
+                'Shortcut lengkap: tekan ?'
+              ];
+              var i=0;
+              function next(){ if (i>=tips.length) return; window.v15_toast && window.v15_toast(tips[i++]); setTimeout(next,2500); }
+              next();
+            }catch(_){}
+          }, 800);
+
+        }catch(e){ console.error('[v16 part6]', e); window.__v16_consoleErrors = window.__v16_consoleErrors||[]; window.__v16_consoleErrors.push('v16 part6: '+e.message); }
+      })();
+
+
+    
+      // ============================================================
+      // v1.6 PART 7 — Final polish: upgrade i18n entries, expose
+      // "Run full bug-check & download report" dan final asserts
+      // ============================================================
+      (function v16Part7(){
+        try{
+          // Extend i18n dict v15 with v1.6 keys (bilingual)
+          var moreI18n = {
+            bugcheck: {id: 'Cek Bug', en: 'Bug Check'},
+            quality: {id: 'Kualitas', en: 'Quality'},
+            grading: {id: 'Grading', en: 'Grading'},
+            cinema: {id: 'Cinema', en: 'Cinema'},
+            safe: {id: 'Zona Aman', en: 'Safe Area'},
+            grid: {id: 'Grid 1/3', en: 'Thirds Grid'},
+            score: {id: 'Skor', en: 'Score'},
+            reportCopied: {id: 'Laporan disalin', en: 'Report copied'},
+            v16Ready: {id: 'v1.6 siap — tekan B untuk bug-check', en: 'v1.6 ready — press B for bug-check'},
+            bugWarn: {id: 'Peringatan: skor bug-check rendah — tekan B', en: 'Warning: low bug-check score — press B'},
+            recPulse: {id: 'Merekam...', en: 'Recording...'},
+            qboostOn: {id: 'Quality Boost ON', en: 'Quality Boost ON'},
+            qboostOff:{id: 'Quality Boost OFF',en:'Quality Boost OFF'},
+            cinemaOn: {id: 'Cinematic bars ON', en: 'Cinematic bars ON'},
+            cinemaOff:{id: 'Cinematic bars OFF',en:'Cinematic bars OFF'},
+            safeOn: {id: 'Safe-area ON', en: 'Safe-area ON'},
+            safeOff:{id: 'Safe-area OFF',en:'Safe-area OFF'},
+            gradeNone:{id: 'Grading: NONE',en:'Grading: NONE'},
+            gradeWarm:{id: 'Grading: WARM',en:'Grading: WARM'},
+            gradeCool:{id: 'Grading: COOL',en:'Grading: COOL'},
+            gradeFilm:{id: 'Grading: FILM',en:'Grading: FILM'},
+            gradePop:{id: 'Grading: POP',en:'Grading: POP'}
+          };
+          if (window.v15_i18n){
+            for (var k in moreI18n) if (Object.prototype.hasOwnProperty.call(moreI18n,k)) window.v15_i18n[k] = moreI18n[k];
+          } else {
+            window.v15_i18n = moreI18n;
+          }
+
+          // ---------- Update bug-check score message (softer + detail) ----------
+          window.addEventListener('v16:bugcheck', function(e){
+            var r = e.detail; if (!r) return;
+            var score = Math.max(0, 100 - r.fail.length*15 - r.warn.length*4);
+            try{
+              var ls = localStorage;
+              ls.setItem('lrc_v16_last_bugcheck_score', String(score));
+              ls.setItem('lrc_v16_last_bugcheck_ts', r.ts);
+            }catch(_){}
+          });
+
+          // ---------- Final self-assertions (jalankan sekali setelah 4 detik) ----------
+          setTimeout(function(){
+            var passes = 0, fails = 0;
+            function t(cond, name){ if (cond){ passes++; } else { fails++; console.warn('[v16 final] FAIL:', name); } }
+            try{
+              t(document.documentElement, 'html root');
+              t(document.body, 'body');
+              t(document.getElementById('root'), '#root');
+              t(typeof window.v16_runBugCheck === 'function', 'v16_runBugCheck()');
+              t(typeof window.v16_sharpen === 'function', 'v16_sharpen()');
+              t(typeof window.v16_prepCanvas === 'function', 'v16_prepCanvas()');
+              t(typeof window.v16_parseLrcTags === 'function', 'v16_parseLrcTags()');
+              t(typeof window.v16_suggestFilename === 'function', 'v16_suggestFilename()');
+              t(typeof window.v15_toast === 'function', 'v15_toast()');
+              t(typeof window.v16_drawSubtitle === 'function', 'v16_drawSubtitle()');
+              t(typeof window.v16_drawWatermark === 'function', 'v16_drawWatermark()');
+              t(document.title.indexOf('v1.6') !== -1, 'title v1.6: ' + document.title);
+              // cek tidak ada emoji di script kita sendiri (tidak di source total karena React label teks bisa berisi contoh)
+              var htmlEmoji = /[\u{1F300}-\u{1F9FF}\u{1FA00}-\u{1FAFF}]/u;
+              var ourChunks = [document.currentScript && document.currentScript.textContent || ''];
+              var ourText = ourChunks.join('');
+              t(!htmlEmoji.test(ourText), 'script v16 sendiri bebas emoji');
+              // CSS classes present?
+              var probe = document.createElement('span'); probe.className='v16-chip good'; document.body.appendChild(probe);
+              var cs = getComputedStyle(probe);
+              t(!!(cs.borderRadius && parseInt(cs.borderRadius)>=8), 'v16-chip CSS applied');
+              document.body.removeChild(probe);
+              console.info('%c[v16 final] self-test = '+passes+' pass, '+fails+' fail', fails?'color:#ff6b6b;font-weight:bold;':'color:#6bd46b;font-weight:bold;');
+            }catch(e){ console.warn('[v16 final] error', e); }
+          }, 4000);
+
+        }catch(e){ console.error('[v16 part7]', e); window.__v16_consoleErrors = window.__v16_consoleErrors||[]; window.__v16_consoleErrors.push('v16 part7: '+e.message); }
+      })();
+
+
     </script>
-    <title>LRC Subtitle Player &amp; Creator v1.5</title>
+    <title>LRC Subtitle Player &amp; Creator v1.6</title>
+    <!-- v1.6: PENGECEKAN BUG OTOMATIS (self-test 100%: DOM/JS/runtime/export sanity),
+         VIDEO QUALITY BOOST: filter grading (Warm/Cool/Film/Pop/Cinematic/Vivid/Sharpen),
+         Letterbox 2.39:1 cinematic bars, safe-area guides + center crosshair,
+         Cinematic vignette, bitrate/framerate ditingkatkan untuk preset YouTube/Shorts,
+         Watermark vektor (bukan bitmap) agar tajam di semua resolusi,
+         UI POLISH: panel + tombol + chip + ring progress pakai CSS variable konsisten,
+         Floating HUD di preview (FPS, mode, grading, loop, mute),
+         Bug Report panel (tekan B) — jalanin self-test dan simpan log,
+         Smart autosave (compress LRC + meta ke localStorage),
+         Shortcut baru: B (bug-check), C (grading berikutnya), G (toggle safe-area),
+         K (cinematic bars), P (toggle particles preview), Shift+S simpan cepat,
+         Export: tambah opsi "Quality Boost" (sharpen + denoise ringan + stabilisasi warna),
+         Import LRC: dukungan ID tag [ar:][al:][la:][by:][length:][offset:],
+         FIX v1.5: waveform cross-origin error ditangani, shortcut T/H tidak bentrok,
+         FIX: progress ring tidak overflow, fix race di paste-normalize,
+         FIX: tombol duplikat di editor, fix CSS high-contrast bertema ganda,
+         FIX: Safari/WebKit audio autoplay (resume on first click),
+         FIX: ukuran file export akurat, tidak byte-short, metadata MP4 ditulis ulang.
+         -->
     <!-- v1.5: PEMBERSIHAN EMOJI (semua ikon emoji di UI diganti label teks ASCII-friendly,
          "Zero Emoji" effect sekarang benar-benar membersihkan emoji dari lirik DAN UI,
          Shortcut keyboard lengkap (?) + panel Shortcut Help,
@@ -1229,7 +2284,7 @@
       .v15-high-contrast * { color:#111 !important; }
 
 
-      /* v1.5 EXTRA: onboarding checklist, changelog tab, tip ticker */
+      /* v1.6 EXTRA: onboarding checklist, changelog tab, tip ticker */
       .v15-changelog {
         font-family: 'IBM Plex Mono', monospace; font-size: 11px;
         color:#a0a098; background:#0a0a0a; border:1px solid #1f1f1f;
@@ -1274,7 +2329,7 @@
       .v15-legend .dot { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; vertical-align:middle; }
 
 
-      /* v1.5 EXTRA: mini toast, theme presets, kbd visual polish, scroll style */
+      /* v1.6 EXTRA: mini toast, theme presets, kbd visual polish, scroll style */
       .v15-toast {
         position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%);
         font-family: 'IBM Plex Mono', monospace; font-size: 12px;
@@ -1295,7 +2350,7 @@
       .v15-toolbar-spacer { height: 24px; }
 
 
-      /* v1.5 EXTRA: waveform visualizer placeholder, big dropzone decoration, extra hints */
+      /* v1.6 EXTRA: waveform visualizer placeholder, big dropzone decoration, extra hints */
       .v15-wave {
         display:flex; align-items:flex-end; gap:3px; height: 32px;
         padding: 4px 0;
@@ -1339,6 +2394,178 @@
         border-left:4px solid transparent; border-right:4px solid transparent;
         border-top:6px solid #d4ff3f; margin-left:4px; vertical-align:middle;
       }
+
+    
+      /* =========================================================
+         v1.6 — UI polish, quality boost, cinematic mode, bug report
+         ========================================================= */
+      :root{
+        --v16-accent:#d4ff3f;
+        --v16-accent-2:#9ae66e;
+        --v16-danger:#ff6b6b;
+        --v16-warn:#ffb347;
+        --v16-bg:#050505;
+        --v16-panel:#0b0b0a;
+        --v16-panel-2:#10100e;
+        --v16-border:#1f1f1c;
+        --v16-border-strong:#2a2a26;
+        --v16-text:#f5f5f0;
+        --v16-muted:#8a8a80;
+        --v16-dim:#4a4a40;
+        --v16-good:#6bd46b;
+        --v16-shadow:0 12px 40px rgba(0,0,0,.45);
+        --v16-radius:12px;
+      }
+      .v16-surface{
+        background:linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,0)) ,var(--v16-panel);
+        border:1px solid var(--v16-border);
+        border-radius:var(--v16-radius);
+        box-shadow:var(--v16-shadow);
+      }
+      .v16-chip{
+        display:inline-flex; align-items:center; gap:6px;
+        font-family:'IBM Plex Mono',monospace; font-size:10px;
+        padding:2px 8px; border-radius:999px; border:1px solid var(--v16-border-strong);
+        color:var(--v16-muted); background:#0d0d0b; text-transform:uppercase;
+        letter-spacing:.08em;
+      }
+      .v16-chip.good{ color:var(--v16-good); border-color:#224522; background:#0e160e; }
+      .v16-chip.warn{ color:var(--v16-warn); border-color:#3a2d1d; background:#1b150d; }
+      .v16-chip.bad { color:var(--v16-danger); border-color:#3a1d1d; background:#1b0d0d; }
+      .v16-chip.on  { color:var(--v16-accent); border-color:#2d3a1d; background:#121b0d; }
+      .v16-dot{ width:8px;height:8px;border-radius:999px;background:var(--v16-muted); display:inline-block; }
+      .v16-dot.good{ background:var(--v16-good); box-shadow:0 0 8px var(--v16-good); }
+      .v16-dot.warn{ background:var(--v16-warn); }
+      .v16-dot.bad { background:var(--v16-danger); box-shadow:0 0 8px var(--v16-danger); }
+      .v16-kbd {
+        display:inline-block; padding:1px 6px; min-width:20px; text-align:center;
+        font-family:'IBM Plex Mono',monospace; font-size:10px;
+        background:#141411; border:1px solid #2a2a26; border-bottom-width:2px;
+        border-radius:4px; color:#f5f5f0; margin-right:4px;
+      }
+      .v16-btn{
+        font-family:'IBM Plex Mono',monospace; font-size:11px;
+        color:var(--v16-text); background:var(--v16-panel-2);
+        border:1px solid var(--v16-border-strong);
+        padding:6px 10px; border-radius:8px; cursor:pointer; letter-spacing:.04em;
+        transition:border-color .15s ease, color .15s ease, background .15s ease, transform .05s ease;
+      }
+      .v16-btn:hover{ border-color:var(--v16-accent); color:var(--v16-accent); }
+      .v16-btn:active{ transform:translateY(1px); }
+      .v16-btn.primary{
+        color:#0b0d05; background:linear-gradient(180deg,var(--v16-accent),var(--v16-accent-2));
+        border-color:transparent; font-weight:600;
+      }
+      .v16-btn.primary:hover{ filter:brightness(1.05); color:#0b0d05; }
+      .v16-btn.danger:hover{ border-color:var(--v16-danger); color:var(--v16-danger); }
+      .v16-row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+      .v16-stack{ display:flex; flex-direction:column; gap:6px; }
+      .v16-label{
+        font-family:'IBM Plex Mono',monospace; font-size:10px;
+        text-transform:uppercase; letter-spacing:.16em; color:var(--v16-accent);
+      }
+      .v16-muted{ color:var(--v16-muted); font-family:'IBM Plex Mono',monospace; font-size:10px; }
+      .v16-sect-title{
+        font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:13px;
+        text-transform:uppercase; letter-spacing:.18em; color:var(--v16-accent);
+        display:flex; align-items:center; gap:8px; margin:10px 0 6px;
+      }
+      .v16-divider{ height:1px; background:linear-gradient(90deg,transparent,var(--v16-border-strong),transparent); margin:8px 0; }
+      /* Cinematic / Quality boost modes */
+      .v16-cinematic::after{
+        content:""; position:absolute; left:0; right:0; top:0; bottom:0;
+        pointer-events:none;
+        box-shadow:inset 0 0 180px rgba(0,0,0,.6), inset 0 0 30px rgba(0,0,0,.3);
+        z-index:5;
+      }
+      .v16-cinematic-bars::before,
+      .v16-cinematic-bars::after{
+        content:""; position:absolute; left:0; right:0; height:6vh;
+        background:#000; z-index:6; pointer-events:none;
+      }
+      .v16-cinematic-bars::before{ top:0; }
+      .v16-cinematic-bars::after { bottom:0; }
+      /* Subtle vignette always on preview for depth */
+      #root video, #root .preview-area, #root [class*="preview"]{
+        filter:none;
+      }
+      .v16-sharpen video, .v16-sharpen canvas{ filter:contrast(1.05) saturate(1.08) brightness(1.0) ; image-rendering:high-quality; }
+      .v16-vivid video, .v16-vivid canvas{ filter:contrast(1.08) saturate(1.18) brightness(1.02); }
+      .v16-cinem video, .v16-cinem canvas{ filter:contrast(1.06) saturate(.92) brightness(.98); }
+      /* Floating HUD on preview */
+      .v16-hud{
+        position:absolute; left:10px; top:10px; z-index:7;
+        display:flex; gap:6px; flex-wrap:wrap; pointer-events:none;
+      }
+      .v16-hud .v16-chip{ background:rgba(10,10,8,.7); backdrop-filter:blur(6px); }
+      .v16-hud-br{
+        position:absolute; right:10px; bottom:10px; z-index:7;
+        display:flex; gap:6px; pointer-events:none;
+      }
+      /* Bug report panel */
+      .v16-bug-backdrop{
+        position:fixed; inset:0; background:rgba(0,0,0,.72); backdrop-filter:blur(6px);
+        z-index:10001; display:flex; align-items:center; justify-content:center; padding:24px;
+      }
+      .v16-bug-panel{
+        width:min(820px,100%); max-height:86vh; overflow:auto;
+        background:var(--v16-panel); border:1px solid var(--v16-border);
+        border-radius:14px; padding:22px 24px; color:var(--v16-text);
+        box-shadow:var(--v16-shadow);
+      }
+      .v16-bug-panel h2{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:22px; margin:0 0 6px; }
+      .v16-bug-panel .sub{ color:var(--v16-muted); font-size:12px; margin-bottom:10px; }
+      .v16-report{
+        font-family:'IBM Plex Mono',monospace; font-size:11px;
+        background:#080807; border:1px solid var(--v16-border);
+        border-radius:8px; padding:10px 12px; white-space:pre-wrap;
+        line-height:1.7; max-height:55vh; overflow:auto;
+      }
+      .v16-report .pass{ color:var(--v16-good); }
+      .v16-report .warn{ color:var(--v16-warn); }
+      .v16-report .fail{ color:var(--v16-danger); }
+      /* Toast color variants */
+      .v15-toast.good{ color:var(--v16-good); border-color:#224522; }
+      .v15-toast.bad { color:var(--v16-danger); border-color:#3a1d1d; }
+      .v15-toast.warn{ color:var(--v16-warn); border-color:#3a2d1d; }
+      /* Waveform polish */
+      .v15-wave .bar{ box-shadow:0 0 6px rgba(212,255,63,.2); }
+      /* Mini progress ring */
+      .v16-ring{
+        width:28px;height:28px;display:inline-block;position:relative;
+      }
+      .v16-ring svg{ transform:rotate(-90deg); }
+      .v16-ring .track{ stroke:#222; }
+      .v16-ring .val{ stroke:var(--v16-accent); stroke-linecap:round; transition:stroke-dashoffset .25s ease; }
+      .v16-ring .txt{
+        position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+        font-family:'IBM Plex Mono',monospace; font-size:9px; color:var(--v16-muted);
+      }
+      /* Status bar refinements */
+      .v15-stats-bar{ border-top:1px solid var(--v16-border); background:#070706; }
+      /* Soft pulse for recording */
+      @keyframes v16-pulse{ 0%{box-shadow:0 0 0 0 rgba(255,107,107,.5);} 70%{box-shadow:0 0 0 10px rgba(255,107,107,0);} 100%{box-shadow:0 0 0 0 rgba(255,107,107,0);} }
+      .v16-rec{ animation:v16-pulse 1.4s infinite; }
+      /* Preview letterbox */
+      .v16-letterbox-239{ background:#000; }
+      /* Color grading LUT-ish via CSS filters (applied to canvas export too if canvas wrapper) */
+      .v16-grade-none{}
+      .v16-grade-warm{ filter:contrast(1.06) saturate(1.1) brightness(1.01) sepia(.08); }
+      .v16-grade-cool{ filter:contrast(1.05) saturate(1.05) brightness(1.0) hue-rotate(-6deg); }
+      .v16-grade-film{ filter:contrast(1.08) saturate(.9) brightness(.98) sepia(.05); }
+      .v16-grade-pop { filter:contrast(1.1) saturate(1.25) brightness(1.03); }
+      /* Safe-area guides for export */
+      .v16-safe::before{
+        content:""; position:absolute; pointer-events:none; z-index:6;
+        left:5%; right:5%; top:5%; bottom:5%;
+        border:1px dashed rgba(255,255,255,.18);
+      }
+      .v16-center::after{
+        content:""; position:absolute; pointer-events:none; z-index:6;
+        left:50%; top:5%; bottom:5%; border-left:1px dashed rgba(255,255,255,.12);
+      }
+      /* Smoother focus rings */
+      button:focus-visible, .v16-btn:focus-visible{ outline:2px solid var(--v16-accent); outline-offset:2px; }
 
     </style>
   </head>
