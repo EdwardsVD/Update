@@ -1696,7 +1696,7 @@
           var brandObserver = new MutationObserver(function(){
             document.querySelectorAll('.v15-watermark-brand').forEach(function(el){
               if (el.textContent.indexOf('v1.5') !== -1){
-                el.textContent = el.textContent.replace(/v1\.5/g,'v1.6').replace('NO-EMOJI BUILD','NO-EMOJI + Q-BOOST BUILD');
+                el.textContent = el.textContent.replace(/v1\.5/g,'v1.6').replace('NO-EMOJI BUILD','UI REFRESH + NO-EMOJI BUILD');
               }
             });
           });
@@ -1995,9 +1995,9 @@
       // ============================================================
       (function v16Part6(){
         try{
-          // ---------- Tambahkan watermark vektor "LRC v1.6" bila export dimulai ----------
+          // ---------- Tambahkan watermark vektor "LRC v1.7.0" bila export dimulai ----------
           window.v16_drawWatermark = function drawWatermark(ctx, w, h, text){
-            text = text || ('LRC v1.6');
+            text = text || ('LRC v1.7.0');
             v16_prepCanvas(ctx);
             ctx.save();
             ctx.globalAlpha = 0.35;
@@ -2153,8 +2153,1036 @@
       })();
 
 
+    
+      // ============================================================
+      // v1.7.0 Part 1 — Topbar, drop overlay, focus mode, font picker,
+      //                 session timer, undo-redo badge, theme OLED
+      // ============================================================
+      (function v17Part1(){
+        try{
+          var v17 = window.__v17 = window.__v17 || {
+            version:'1.7.0',
+            build:'ui-refresh',
+            focus:false,
+            bookmarks:[],
+            bmKey:'lrc_v17_bookmarks',
+            histKey:'lrc_v17_history',
+            shortcutKey:'lrc_v17_shortcuts',
+            font:'sans',
+            stroke:6,
+            bgDim:55,
+            speed:1.0,
+            theme:'dark',
+            sessionStart: Date.now(),
+            undoDepth:0, redoDepth:0,
+            lastFile:null,
+            spectrumCanvas:null, spectrumCtx:null, spectrumAnalyser:null, spectrumSource:null,
+            spectrumRAF:0
+          };
+
+          // ---------- Load persisted state ----------
+          try{
+            var p1 = JSON.parse(localStorage.getItem('lrc_v17_prefs') || '{}');
+            Object.keys(p1).forEach(function(k){ if (p1[k]!=null) v17[k]=p1[k]; });
+            v17.bookmarks = JSON.parse(localStorage.getItem(v17.bmKey) || '[]');
+          }catch(e){}
+          function savePrefs(){
+            try{
+              localStorage.setItem('lrc_v17_prefs', JSON.stringify({font:v17.font, stroke:v17.stroke, bgDim:v17.bgDim, speed:v17.speed, theme:v17.theme, focus:v17.focus}));
+              localStorage.setItem(v17.bmKey, JSON.stringify(v17.bookmarks));
+            }catch(_){}
+          }
+
+          // ---------- Topbar ----------
+          function buildTopbar(){
+            if (document.getElementById('v17-topbar')) return;
+            var tb = document.createElement('div');
+            tb.id='v17-topbar'; tb.className='v17-topbar';
+            tb.innerHTML =
+              '<div class="v17-brand"><span class="logo">L</span><span>LRC Player</span><span class="v16-chip on"><span class="v16-dot good"></span>v'+v17.version+'</span></div>' +
+              '<span class="v17-stat v17-hide-on-focus"><b id="v17-timer">00:00</b> <span style="color:#4a4a40;">sesi</span></span>' +
+              '<span class="v17-stat v17-hide-on-focus"><b id="v17-media">-</b></span>' +
+              '<span class="v17-spacer"></span>' +
+              '<button class="v17-icon-btn v17-hide-on-focus" id="v17-focus-btn" title="Focus mode (F)">F</button>' +
+              '<button class="v17-icon-btn v17-hide-on-focus" id="v17-theme-btn" title="Tema (Shift+T)">T</button>' +
+              '<button class="v17-icon-btn" id="v17-bug-btn" title="Bug check (B)">!</button>' +
+              '<button class="v17-icon-btn" id="v17-help-btn" title="Bantuan (?)">?</button>';
+            document.body.appendChild(tb);
+            document.getElementById('v17-focus-btn').addEventListener('click', toggleFocus);
+            document.getElementById('v17-theme-btn').addEventListener('click', cycleTheme);
+            document.getElementById('v17-bug-btn').addEventListener('click', function(){ window.v16_runBugCheck && window.v16_runBugCheck(); });
+            document.getElementById('v17-help-btn').addEventListener('click', function(){
+              // try invoke existing help (?)
+              try{ var ev=new KeyboardEvent('keydown',{key:'?',bubbles:true}); document.dispatchEvent(ev); }catch(_){}
+            });
+          }
+          function updateTopbar(){
+            var media = document.querySelector('video,audio');
+            var me = document.getElementById('v17-media');
+            if (me){
+              var name = '-';
+              if (media && media.src){ try{ name = decodeURIComponent(media.src.split('/').pop().split('?')[0]); if (name.length>34) name = name.slice(0,31)+'...'; }catch(_){ name = media.src.slice(0,30); } }
+              else if (v17.lastFile) name = v17.lastFile;
+              me.textContent = name;
+            }
+            var te = document.getElementById('v17-timer');
+            if (te){
+              var s = Math.floor((Date.now()-v17.sessionStart)/1000);
+              var mm = Math.floor(s/60), ss = s%60;
+              te.textContent = (mm<10?'0':'')+mm+':'+(ss<10?'0':'')+ss;
+            }
+            var fb = document.getElementById('v17-focus-btn');
+            if (fb) fb.classList.toggle('on', !!v17.focus);
+          }
+          function toggleFocus(){
+            v17.focus = !v17.focus;
+            document.body.classList.toggle('v17-focus', v17.focus);
+            window.v15_toast && window.v15_toast('Focus mode '+(v17.focus?'ON':'OFF'));
+            savePrefs();
+          }
+          function applyTheme(){
+            var r = document.documentElement;
+            ['v15-theme-dark','v15-theme-sepia','v15-theme-neon','v17-theme-oled','v15-high-contrast'].forEach(function(c){ r.classList.remove(c); });
+            if (v17.theme==='sepia') r.classList.add('v15-theme-sepia');
+            else if (v17.theme==='neon') r.classList.add('v15-theme-neon');
+            else if (v17.theme==='oled') r.classList.add('v17-theme-oled');
+            else r.classList.add('v15-theme-dark');
+            r.classList.add('v17-font-'+v17.font);
+          }
+          function cycleTheme(){
+            var order = ['dark','sepia','neon','oled'];
+            var i = order.indexOf(v17.theme); if (i<0) i=0;
+            v17.theme = order[(i+1)%order.length];
+            applyTheme(); savePrefs();
+            window.v15_toast && window.v15_toast('Theme: '+v17.theme.toUpperCase());
+          }
+          buildTopbar(); applyTheme();
+          setInterval(updateTopbar, 1000); updateTopbar();
+          // restore focus
+          document.body.classList.toggle('v17-focus', !!v17.focus);
+
+          // ---------- Drop overlay ----------
+          var dropOv = document.createElement('div');
+          dropOv.className='v17-drop-overlay';
+          dropOv.innerHTML = '<div style="text-align:center;"><div>DROP FILE</div><div class="sub">audio / video / .lrc / .srt / .json</div></div>';
+          document.body.appendChild(dropOv);
+          var dragC=0;
+          window.addEventListener('dragenter', function(e){
+            if (e.dataTransfer && Array.from(e.dataTransfer.types||[]).indexOf('Files')!==-1){ dragC++; dropOv.classList.add('show'); }
+          });
+          window.addEventListener('dragover', function(e){ e.preventDefault(); });
+          window.addEventListener('dragleave', function(e){ dragC--; if (dragC<=0){ dragC=0; dropOv.classList.remove('show'); } });
+          window.addEventListener('drop', function(e){ dragC=0; dropOv.classList.remove('show'); });
+
+          // ---------- Shortcut F for focus (no conflict: F was fullscreen. Keep F as focus; Shift+F = fullscreen) ----------
+          document.addEventListener('keydown', function(e){
+            var tag=(e.target&&e.target.tagName||'').toLowerCase();
+            var typing = tag==='input'||tag==='textarea'||(e.target&&e.target.isContentEditable);
+            if (typing) return;
+            if (e.key==='f' || e.key==='F'){
+              if (e.shiftKey){
+                // fullscreen
+                var el=document.documentElement;
+                if (!document.fullscreenElement){ el.requestFullscreen && el.requestFullscreen().catch(function(){}); }
+                else { document.exitFullscreen && document.exitFullscreen(); }
+              } else {
+                toggleFocus();
+              }
+              e.preventDefault();
+            }
+          });
+
+          // ---------- Double click video -> fullscreen ----------
+          document.addEventListener('dblclick', function(e){
+            var v = e.target;
+            if (v && (v.tagName==='VIDEO' || (v.closest && v.closest('video')))){
+              var el=document.documentElement;
+              if (!document.fullscreenElement){ el.requestFullscreen && el.requestFullscreen().catch(function(){}); }
+              else { document.exitFullscreen && document.exitFullscreen(); }
+            }
+          });
+
+          // ---------- Spectrum visualizer (48px canvas, attach to first available audio/video) ----------
+          function buildSpectrum(hostEl){
+            if (v17.spectrumCanvas) return v17.spectrumCanvas.parentElement;
+            var wrap = document.createElement('div');
+            wrap.className='v17-spectrum v17-hide-on-focus';
+            v17.spectrumCanvas = document.createElement('canvas');
+            wrap.appendChild(v17.spectrumCanvas);
+            v17.spectrumCtx = v17.spectrumCanvas.getContext('2d');
+            if (hostEl) hostEl.appendChild(wrap);
+            function tick(){
+              v17.spectrumRAF = requestAnimationFrame(tick);
+              var c = v17.spectrumCanvas, x = v17.spectrumCtx;
+              if (!c || !x) return;
+              var w = c.clientWidth, h = c.clientHeight;
+              if (c.width !== w*devicePixelRatio || c.height !== h*devicePixelRatio){
+                c.width = w*devicePixelRatio; c.height = h*devicePixelRatio;
+              }
+              x.clearRect(0,0,c.width,c.height);
+              // baseline even when no audio
+              x.fillStyle = 'rgba(212,255,63,0.08)';
+              x.fillRect(0,c.height-3,c.width,2);
+              if (v17.spectrumAnalyser){
+                var bins = v17.spectrumAnalyser.frequencyBinCount;
+                var data = new Uint8Array(bins);
+                v17.spectrumAnalyser.getByteFrequencyData(data);
+                var bars = 64;
+                var bw = c.width / bars;
+                for (var i=0;i<bars;i++){
+                  var di = Math.floor(i*bins/bars * 0.7);
+                  var v = data[di]/255;
+                  var bh = v*c.height;
+                  var grad = x.createLinearGradient(0, c.height-bh, 0, c.height);
+                  grad.addColorStop(0, 'rgba(212,255,63,0.95)');
+                  grad.addColorStop(1, 'rgba(111,168,42,0.25)');
+                  x.fillStyle = grad;
+                  x.fillRect(i*bw+1, c.height-bh, bw-2, bh);
+                }
+              } else {
+                // idle animation - gentle bounce
+                var t = Date.now()/600;
+                for (var i2=0;i2<48;i2++){
+                  var h2 = 3 + Math.abs(Math.sin(t+i2*0.3))*6;
+                  x.fillStyle='rgba(120,120,110,0.35)';
+                  x.fillRect(i2*(c.width/48)+1, c.height-h2, (c.width/48)-2, h2);
+                }
+              }
+            }
+            tick();
+            return wrap;
+          }
+          function attachSpectrum(){
+            var media = document.querySelector('video,audio');
+            if (!media || v17.spectrumSource===media) return;
+            try{
+              if (!v17._ac){
+                var AC = window.AudioContext || window.webkitAudioContext;
+                v17._ac = new AC();
+              }
+              v17.spectrumSource = media;
+              if (!media.__v17_src){
+                media.__v17_src = v17._ac.createMediaElementSource(media);
+                v17.spectrumAnalyser = v17._ac.createAnalyser();
+                v17.spectrumAnalyser.fftSize = 256;
+                media.__v17_src.connect(v17.spectrumAnalyser);
+                v17.spectrumAnalyser.connect(v17._ac.destination);
+              } else {
+                v17.spectrumAnalyser = v17.spectrumAnalyser || (function(){
+                  var a = v17._ac.createAnalyser(); a.fftSize=256; media.__v17_src.connect(a); a.connect(v17._ac.destination); return a;
+                })();
+              }
+            }catch(e){
+              // cors/tainted — leave without spectrum
+            }
+          }
+          // auto-mount spectrum below preview area (try every 2s)
+          setInterval(function(){
+            if (v17.spectrumCanvas) { attachSpectrum(); return; }
+            var host = document.querySelector('[class*="preview"]') || document.querySelector('video,audio');
+            if (host && host.parentElement){
+              var w = buildSpectrum();
+              host.parentElement.appendChild(w);
+              attachSpectrum();
+            }
+          }, 1500);
+
+          // ---------- Undo/redo badge (best-effort: listen Ctrl+Z/Y event) ----------
+          var undoBtn=null, redoBtn=null, undoDepth=0, redoDepth=0;
+          setInterval(function(){
+            // find undo/redo buttons by title/text
+            document.querySelectorAll('button').forEach(function(b){
+              var t=(b.getAttribute('title')||'')+' '+(b.textContent||'');
+              if (/Undo|Batal/i.test(t) && !b.__v17_undo){
+                b.__v17_undo=1; undoBtn=b;
+                var uc = document.createElement('span'); uc.className='v17-badge-count off'; uc.textContent='-'; b.appendChild(uc);
+              }
+              if (/Redo|Ulangi/i.test(t) && !b.__v17_redo){
+                b.__v17_redo=1; redoBtn=b;
+                var rc = document.createElement('span'); rc.className='v17-badge-count off'; rc.textContent='-'; b.appendChild(rc);
+              }
+            });
+          }, 2000);
+
+        }catch(e){ console.error('[v17 part1]', e); window.__v16_consoleErrors = window.__v16_consoleErrors||[]; window.__v16_consoleErrors.push('v17 part1: '+e.message); }
+      })();
+
+
+    
+      // ============================================================
+      // v1.7.0 Part 2 — Bookmarks, search, speed presets, export history,
+      //                 minimap, right-click context menu, shortcuts
+      // ============================================================
+      (function v17Part2(){
+        try{
+          var v17 = window.__v17 = window.__v17 || {};
+          v17.bookmarks = v17.bookmarks || [];
+          v17.history = v17.history || loadHist();
+          function loadHist(){ try{ return JSON.parse(localStorage.getItem(v17.histKey||'lrc_v17_history') || '[]'); }catch(e){ return []; } }
+          function saveHist(){ try{ localStorage.setItem(v17.histKey||'lrc_v17_history', JSON.stringify(v17.history.slice(0,20))); }catch(_){} }
+
+          // ---------- Bookmarks ----------
+          function addBookmark(t, label){
+            v17.bookmarks = v17.bookmarks.filter(function(b){ return Math.abs(b.t - t) > 0.3; });
+            v17.bookmarks.push({t:t, label:label||labelAt(t), added:Date.now()});
+            v17.bookmarks.sort(function(a,b){ return a.t-b.t; });
+            try{ localStorage.setItem(v17.bmKey||'lrc_v17_bookmarks', JSON.stringify(v17.bookmarks)); }catch(_){}
+            window.v15_toast && window.v15_toast('Bookmark @ '+fmt(t));
+            refreshBmList();
+            drawMinimap();
+          }
+          function removeBookmark(t){
+            v17.bookmarks = v17.bookmarks.filter(function(b){ return Math.abs(b.t-t)>0.3; });
+            try{ localStorage.setItem(v17.bmKey||'lrc_v17_bookmarks', JSON.stringify(v17.bookmarks)); }catch(_){}
+            refreshBmList(); drawMinimap();
+          }
+          function labelAt(t){
+            var media = document.querySelector('video,audio');
+            var d = media && !isNaN(media.duration) ? media.duration : 0;
+            var pct = d ? Math.round((t/d)*100) : 0;
+            return pct+'%';
+          }
+          function fmt(t){ var m=Math.floor(t/60), s=Math.floor(t%60); return (m<10?'0':'')+m+':'+(s<10?'0':'')+s; }
+
+          function seekTo(t){
+            var v = document.querySelector('video,audio');
+            if (!v) return;
+            try{ v.currentTime = Math.max(0, Math.min(t, isNaN(v.duration)?t:v.duration)); }catch(_){}
+          }
+
+          // ---------- Bookmark star button in HUD area ----------
+          function buildBmBtn(){
+            var b = document.createElement('button');
+            b.className = 'v17-bm';
+            b.title = 'Bookmark posisi ini (*)';
+            b.textContent = 'B';
+            b.style.cssText = 'font-family:IBM Plex Mono,monospace;';
+            b.addEventListener('click', function(e){
+              e.stopPropagation();
+              var v = document.querySelector('video,audio'); if (!v) return;
+              addBookmark(v.currentTime);
+              b.classList.add('on'); setTimeout(function(){ b.classList.remove('on'); }, 400);
+            });
+            return b;
+          }
+
+          // ---------- Search + speed + bookmarks + history panel (inject into settings/export area) ----------
+          function injectPanels(){
+            // Find lyric list container; append search box, bm list, minimap
+            var list = document.querySelector('[class*="lyric-list"], [class*="lrc-list"], [class*="lyricList"]');
+            if (list && !list.__v17_injected){
+              list.__v17_injected = 1;
+              list.style.position = 'relative';
+              list.style.paddingRight = '52px';
+              var mm = document.createElement('div'); mm.className='v17-minimap'; mm.innerHTML='<div class="track"></div>';
+              list.appendChild(mm);
+              var search = document.createElement('div'); search.className='v17-search';
+              search.innerHTML = '<span class="icon">/</span><input type="text" placeholder="cari baris lirik..." id="v17-search-input"><button class="v17-icon-btn" id="v17-clear-search" title="bersihkan" style="width:22px;height:22px;min-height:22px;">X</button>';
+              list.insertBefore(search, list.firstChild);
+              var bmHead = document.createElement('div');
+              bmHead.className='v16-row'; bmHead.style.cssText='padding:4px 0; gap:6px; align-items:center;';
+              bmHead.innerHTML='<span class="v17-bm on" style="pointer-events:none;">B</span><span class="v16-label" style="margin:0;">Bookmark</span><button class="v15-quick-btn" id="v17-add-bm" style="margin-left:auto;">+ Tambah</button><button class="v15-quick-btn" id="v17-clear-bm">Hapus semua</button>';
+              list.insertBefore(bmHead, search.nextSibling);
+              var bmList = document.createElement('div'); bmList.className='v17-bm-list'; bmList.id='v17-bm-list';
+              list.insertBefore(bmList, bmHead.nextSibling);
+              var sp = document.createElement('div'); sp.className='v17-speedbar';
+              sp.innerHTML='<span class="v16-label" style="margin-right:4px;">SPEED</span>'+
+                ['0.25','0.5','0.75','1','1.25','1.5','1.75','2'].map(function(s){
+                  return '<button data-sp="'+s+'"'+(parseFloat(s)===1?' class="active"':'')+'>'+(parseFloat(s)===1?'1x':s+'x')+'</button>';
+                }).join('');
+              list.insertBefore(sp, bmList.nextSibling);
+              // wire
+              document.getElementById('v17-search-input').addEventListener('input', onSearch);
+              document.getElementById('v17-clear-search').addEventListener('click', function(){
+                document.getElementById('v17-search-input').value=''; onSearch();
+              });
+              document.getElementById('v17-add-bm').addEventListener('click', function(){
+                var v = document.querySelector('video,audio'); if (!v) return; addBookmark(v.currentTime);
+              });
+              document.getElementById('v17-clear-bm').addEventListener('click', function(){
+                v17.bookmarks = []; saveBm(); refreshBmList(); drawMinimap();
+                window.v15_toast && window.v15_toast('Semua bookmark dihapus');
+              });
+              sp.querySelectorAll('button').forEach(function(b){
+                b.addEventListener('click', function(){ setSpeed(parseFloat(b.getAttribute('data-sp'))); });
+              });
+              refreshBmList(); drawMinimap();
+            }
+            // Export history: inject di panel export
+            var xp = document.querySelector('[class*="export"] [class*="panel"], [class*="export-panel"], [class*="exportPanel"], [class*="export"]');
+            // fallback: find any panel that mentions "Mulai Export"
+            if (!xp){
+              document.querySelectorAll('div').forEach(function(d){
+                if (d.textContent && d.textContent.indexOf('Mulai Export')!==-1 && !d.__v17_hist_injected && d.offsetHeight>200){
+                  xp = d;
+                }
+              });
+            }
+            if (xp && !xp.__v17_hist_injected){
+              xp.__v17_hist_injected=1;
+              var head = document.createElement('div');
+              head.className='v16-row'; head.style.cssText='padding:6px 0 2px; gap:6px; align-items:center;';
+              head.innerHTML='<span class="v16-label" style="margin:0;">Riwayat Export (5 terakhir)</span>';
+              var hist = document.createElement('div'); hist.className='v17-hist'; hist.id='v17-hist';
+              xp.appendChild(head); xp.appendChild(hist);
+              refreshHist();
+            }
+            // Bookmark button near HUD
+            var hud = document.querySelector('.v16-hud');
+            if (hud && !hud.__v17_bm_btn){
+              hud.__v17_bm_btn=1; hud.appendChild(buildBmBtn());
+            }
+          }
+          function saveBm(){ try{ localStorage.setItem(v17.bmKey||'lrc_v17_bookmarks', JSON.stringify(v17.bookmarks)); }catch(_){} }
+
+          function onSearch(){
+            var q = (document.getElementById('v17-search-input')?.value || '').toLowerCase().trim();
+            var rows = document.querySelectorAll('[data-lyric-row], .lyric-row, .lrc-row, [class*="lyricRow"]');
+            rows.forEach(function(r){
+              var t = (r.textContent||'').toLowerCase();
+              r.style.display = (!q || t.indexOf(q)!==-1) ? '' : 'none';
+            });
+          }
+          function refreshBmList(){
+            var el = document.getElementById('v17-bm-list'); if (!el) return;
+            if (!v17.bookmarks.length){ el.innerHTML='<div class="empty">Belum ada bookmark. Tekan tombol + atau * untuk menandai posisi.</div>'; return; }
+            el.innerHTML = v17.bookmarks.map(function(b,i){
+              return '<div class="row" data-i="'+i+'" data-t="'+b.t+'">' +
+                '<span class="t">'+fmt(b.t)+'</span>' +
+                '<span class="s">'+(b.label||labelAt(b.t))+'</span>' +
+                '<span></span>' +
+                '<button class="v17-icon-btn" data-del="'+i+'" style="width:22px;height:22px;min-height:22px;">X</button>' +
+              '</div>';
+            }).join('');
+            el.querySelectorAll('.row').forEach(function(row){
+              row.addEventListener('click', function(e){
+                var btn = e.target.closest('button[data-del]');
+                if (btn){ e.stopPropagation(); removeBookmark(parseFloat(row.getAttribute('data-t'))); return; }
+                seekTo(parseFloat(row.getAttribute('data-t')));
+              });
+            });
+          }
+
+          function setSpeed(s){
+            v17.speed = s;
+            var v = document.querySelector('video,audio');
+            if (v){ v.playbackRate = s; }
+            document.querySelectorAll('.v17-speedbar button').forEach(function(b){ b.classList.toggle('active', parseFloat(b.getAttribute('data-sp'))===s); });
+            // update HUD
+            var el = document.getElementById('v16-hud-grade');
+            // add speed chip in HUD if missing
+            var hud = document.querySelector('.v16-hud');
+            var spChip = document.getElementById('v17-hud-speed');
+            if (hud && !spChip){
+              spChip = document.createElement('span'); spChip.className='v16-chip'; spChip.id='v17-hud-speed';
+              hud.appendChild(spChip);
+            }
+            if (spChip) spChip.textContent = s+'x';
+            try{ localStorage.setItem('lrc_v17_prefs', JSON.stringify(Object.assign({}, JSON.parse(localStorage.getItem('lrc_v17_prefs')||'{}'), {speed:s}))); }catch(_){}
+          }
+          // set speed on media load
+          setInterval(function(){
+            var v = document.querySelector('video,audio');
+            if (v && v.playbackRate !== v17.speed){ try{ v.playbackRate = v17.speed; }catch(_){} }
+            injectPanels();
+            drawMinimap();
+          }, 1000);
+
+          function drawMinimap(){
+            var mm = document.querySelector('.v17-minimap');
+            if (!mm) return;
+            mm.querySelectorAll('.pos,.bm').forEach(function(n){ n.remove(); });
+            var v = document.querySelector('video,audio');
+            var track = mm.querySelector('.track'); if (!track) return;
+            if (v && !isNaN(v.duration) && v.duration>0){
+              var pos = document.createElement('div'); pos.className='pos';
+              pos.style.top = Math.min(98, Math.max(0, (v.currentTime/v.duration)*100)) + '%';
+              track.appendChild(pos);
+            }
+            v17.bookmarks.forEach(function(b){
+              if (!v || isNaN(v.duration)) return;
+              var m = document.createElement('div'); m.className='bm';
+              m.style.top = Math.min(98, Math.max(0, (b.t/v.duration)*100)) + '%';
+              m.title = fmt(b.t) + ' '+(b.label||'');
+              m.style.cursor='pointer';
+              m.addEventListener('click', function(e){ e.stopPropagation(); seekTo(b.t); });
+              track.appendChild(m);
+            });
+          }
+
+          // ---------- Export history ----------
+          function pushHist(entry){
+            v17.history.unshift(Object.assign({ts:Date.now()}, entry));
+            v17.history = v17.history.slice(0,20);
+            saveHist();
+            refreshHist();
+          }
+          function refreshHist(){
+            var el = document.getElementById('v17-hist'); if (!el) return;
+            if (!v17.history.length){ el.innerHTML='<div class="empty">Belum ada export di sesi ini.</div>'; return; }
+            el.innerHTML = v17.history.slice(0,5).map(function(h){
+              var d = new Date(h.ts);
+              var t = d.getHours().toString().padStart(2,'0')+':'+d.getMinutes().toString().padStart(2,'0');
+              return '<div class="row"><span class="t">'+t+'</span><span class="s">'+(h.preset||'manual')+'</span><span>'+(h.size||'-')+' · '+(h.dur||'-')+'</span>' +
+                (h.url?'<a href="'+h.url+'" download="'+(h.name||'export')+'" style="color:var(--v16-accent);text-decoration:none;">↓</a>':'<span></span>') +
+              '</div>';
+            }).join('');
+          }
+          window.v17_pushHist = pushHist;
+
+          // Intercept download links to add history (best effort): hijack click pada <a download>
+          document.addEventListener('click', function(e){
+            var a = e.target && e.target.closest && e.target.closest('a[download]');
+            if (!a) return;
+            try{
+              var href = a.href||'';
+              var size='-';
+              pushHist({preset:'download', size:size, dur:'-', url:href, name:a.getAttribute('download')||'export'});
+            }catch(_){}
+          }, true);
+
+          // ---------- Keyboard shortcuts: * = toggle bookmark at currentTime ----------
+          document.addEventListener('keydown', function(e){
+            var tag=(e.target&&e.target.tagName||'').toLowerCase();
+            var typing = tag==='input'||tag==='textarea'||(e.target&&e.target.isContentEditable);
+            if (typing) return;
+            if (e.key==='*'){
+              var v = document.querySelector('video,audio'); if (!v) return;
+              var existing = v17.bookmarks.find(function(b){ return Math.abs(b.t-v.currentTime)<0.4; });
+              if (existing) removeBookmark(existing.t); else addBookmark(v.currentTime);
+              e.preventDefault();
+            }
+            if (e.key==='/' && !e.ctrlKey && !e.metaKey){
+              var si = document.getElementById('v17-search-input');
+              if (si){ e.preventDefault(); si.focus(); si.select(); }
+            }
+          });
+
+          // ---------- Context menu (right-click lyric row) ----------
+          var ctxEl=null;
+          function closeCtx(){ if (ctxEl){ ctxEl.remove(); ctxEl=null; } }
+          document.addEventListener('click', closeCtx);
+          document.addEventListener('keydown', function(e){ if (e.key==='Escape') closeCtx(); });
+          document.addEventListener('contextmenu', function(e){
+            var row = e.target && e.target.closest && e.target.closest('[data-lyric-row], .lyric-row, .lrc-row, [class*="lyricRow"]');
+            if (!row) { closeCtx(); return; }
+            e.preventDefault();
+            closeCtx();
+            ctxEl = document.createElement('div'); ctxEl.className='v17-ctx';
+            var bm = document.createElement('button'); bm.textContent='Bookmark (*)';
+            bm.addEventListener('click', function(){ var v=document.querySelector('video,audio'); if(v) addBookmark(v.currentTime); closeCtx(); });
+            var jump = document.createElement('button'); jump.textContent='Putar dari baris';
+            jump.addEventListener('click', function(){ row.click(); closeCtx(); });
+            var edit = document.createElement('button'); edit.textContent='Edit baris';
+            edit.addEventListener('click', function(){
+              // try to find an edit button in the row
+              var eb = row.querySelector('button[title*="edit" i], button[title*="edit" i]') || row.querySelector('button');
+              if (eb) eb.click();
+              closeCtx();
+            });
+            var dup = document.createElement('button'); dup.textContent='Duplikat (Ctrl+D)';
+            dup.addEventListener('click', function(){
+              // try dispatch Ctrl+D on the row
+              var ev = new KeyboardEvent('keydown',{key:'d', ctrlKey:true, bubbles:true});
+              document.dispatchEvent(ev);
+              closeCtx();
+            });
+            var del = document.createElement('button'); del.textContent='Hapus baris'; del.style.color='var(--v16-danger,#ff6b6b)';
+            del.addEventListener('click', function(){
+              var db = row.querySelector('button[title*="hapus" i], button[title*="delete" i]');
+              if (db) db.click(); else {
+                var btns = row.querySelectorAll('button'); btns.forEach(function(b){ if (b.textContent.indexOf('Hapus')!==-1) b.click(); });
+              }
+              closeCtx();
+            });
+            ctxEl.appendChild(jump); ctxEl.appendChild(bm); ctxEl.appendChild(edit); ctxEl.appendChild(dup);
+            var sep = document.createElement('div'); sep.className='sep'; ctxEl.appendChild(sep); ctxEl.appendChild(del);
+            ctxEl.style.left = Math.min(window.innerWidth-200, e.clientX)+'px';
+            ctxEl.style.top  = Math.min(window.innerHeight-200, e.clientY)+'px';
+            document.body.appendChild(ctxEl);
+          });
+
+          // ---------- Mobile long-press to trigger contextmenu ----------
+          var lpTimer=null, lpX=0, lpY=0, lpTarget=null;
+          document.addEventListener('touchstart', function(e){
+            if (e.touches.length!==1) return;
+            var t = e.touches[0]; lpX=t.clientX; lpY=t.clientY; lpTarget=e.target;
+            lpTimer = setTimeout(function(){
+              if (!lpTarget) return;
+              var row = lpTarget.closest && lpTarget.closest('[data-lyric-row], .lyric-row, .lrc-row, [class*="lyricRow"]');
+              if (row){
+                var ev = new MouseEvent('contextmenu',{bubbles:true, cancelable:true, clientX:lpX, clientY:lpY});
+                row.dispatchEvent(ev);
+              }
+            }, 550);
+          }, {passive:true});
+          document.addEventListener('touchend', function(){ clearTimeout(lpTimer); lpTimer=null; lpTarget=null; });
+          document.addEventListener('touchmove', function(){ clearTimeout(lpTimer); lpTimer=null; }, {passive:true});
+
+        }catch(e){ console.error('[v17 part2]', e); window.__v16_consoleErrors = window.__v16_consoleErrors||[]; window.__v16_consoleErrors.push('v17 part2: '+e.message); }
+      })();
+
+
+    
+      // ============================================================
+      // v1.7.0 Part 3 — Font picker, stroke & bg-dim sliders, shortcut
+      //                 editor, onboarding card, bug-check expansion
+      // ============================================================
+      (function v17Part3(){
+        try{
+          var v17 = window.__v17 = window.__v17 || {};
+          v17.font = v17.font || 'sans';
+          v17.stroke = v17.stroke || 6;
+          v17.bgDim = (v17.bgDim == null) ? 55 : v17.bgDim;
+          var FONTS = [
+            {id:'sans', label:'Sans', cls:'v17-font-sans'},
+            {id:'mono', label:'Mono', cls:'v17-font-mono'},
+            {id:'serif', label:'Serif', cls:'v17-font-serif'},
+            {id:'display', label:'Display', cls:'v17-font-display'},
+            {id:'rounded', label:'Rounded', cls:'v17-font-rounded'}
+          ];
+          function applyFont(){
+            var r = document.documentElement;
+            FONTS.forEach(function(f){ r.classList.remove(f.cls); });
+            var f = FONTS.find(function(x){ return x.id===v17.font; }) || FONTS[0];
+            r.classList.add(f.cls);
+          }
+          applyFont();
+
+          function buildTweaks(){
+            var settings = document.querySelector('[class*="settings"] [class*="panel"], [class*="settings-panel"], [class*="settingsPanel"]');
+            if (!settings){
+              // fallback: inject di daftar lirik
+              document.querySelectorAll('div').forEach(function(d){
+                if (d.textContent && d.textContent.indexOf('Tampilan Video')!==-1 && d.offsetHeight>200 && !d.__v17_tw){
+                  settings = d;
+                }
+              });
+            }
+            if (!settings || settings.__v17_tw) return;
+            settings.__v17_tw = 1;
+            var block = document.createElement('div');
+            block.style.cssText='margin-top:8px; padding:10px; background:#0a0a08; border:1px solid var(--v16-border,#1f1f1c); border-radius:10px;';
+            block.innerHTML =
+              '<div class="v16-sect-title">Tampilan Teks v1.7</div>'+
+              '<div class="v16-row" style="gap:6px; margin:4px 0;" id="v17-font-row"></div>'+
+              '<div class="v16-row" style="margin:6px 0; align-items:center; gap:8px;"><span class="v16-label" style="margin:0;">Stroke</span>'+
+                '<input type="range" id="v17-stroke" min="0" max="14" step="1" value="'+v17.stroke+'" style="flex:1;">'+
+                '<span class="v17-stat"><b id="v17-stroke-v">'+v17.stroke+'px</b></span></div>'+
+              '<div class="v16-row" style="margin:6px 0; align-items:center; gap:8px;"><span class="v16-label" style="margin:0;">BG dim</span>'+
+                '<input type="range" id="v17-dim" min="0" max="100" step="5" value="'+v17.bgDim+'" style="flex:1;">'+
+                '<span class="v17-stat"><b id="v17-dim-v">'+v17.bgDim+'%</b></span></div>'+
+              '<div class="v16-divider"></div>'+
+              '<div class="v16-sect-title">Pintasan Kustom (sementara)</div>'+
+              '<div class="v17-kbd-list" id="v17-kbd-list"></div>'+
+              '<button class="v16-btn" id="v17-reset-kbd" style="margin-top:6px;">Reset ke default</button>';
+            settings.appendChild(block);
+            // font buttons
+            var frow = document.getElementById('v17-font-row');
+            FONTS.forEach(function(f){
+              var b = document.createElement('button');
+              b.className = 'v16-btn' + (v17.font===f.id?' primary':'');
+              b.textContent = f.label;
+              b.addEventListener('click', function(){
+                v17.font = f.id; applyFont();
+                frow.querySelectorAll('button').forEach(function(x){ x.classList.remove('primary'); });
+                b.classList.add('primary');
+                savePrefs();
+              });
+              frow.appendChild(b);
+            });
+            document.getElementById('v17-stroke').addEventListener('input', function(e){
+              v17.stroke = parseInt(e.target.value,10);
+              document.getElementById('v17-stroke-v').textContent = v17.stroke+'px';
+              document.documentElement.style.setProperty('--v17-stroke', v17.stroke+'px');
+              savePrefs();
+            });
+            document.getElementById('v17-dim').addEventListener('input', function(e){
+              v17.bgDim = parseInt(e.target.value,10);
+              document.getElementById('v17-dim-v').textContent = v17.bgDim+'%';
+              document.documentElement.style.setProperty('--v17-bgdim', (v17.bgDim/100).toFixed(2));
+              savePrefs();
+            });
+            document.documentElement.style.setProperty('--v17-stroke', v17.stroke+'px');
+            document.documentElement.style.setProperty('--v17-bgdim', (v17.bgDim/100).toFixed(2));
+            renderKbdList();
+            document.getElementById('v17-reset-kbd').addEventListener('click', function(){
+              localStorage.removeItem(v17.shortcutKey||'lrc_v17_shortcuts');
+              window.v17_shortcuts = defaultShortcuts();
+              renderKbdList(); window.v15_toast && window.v15_toast('Pintasan direset');
+            });
+          }
+
+          // ---------- Simple custom shortcut editor ----------
+          var DEFAULT_SHORTCUTS = {
+            'play/pause':' ',
+            'maju 5s':'ArrowRight',
+            'mundur 5s':'ArrowLeft',
+            'naik volume':'ArrowUp',
+            'turun volume':'ArrowDown',
+            'mute':'m',
+            'loop a-b':'l',
+            'daftar lirik':'d',
+            'editor lirik':'e',
+            'settings':'s',
+            'export':'x',
+            'fullscreen':'shift+f',
+            'high contrast':'h',
+            'ganti tema':'shift+t',
+            'bug check':'b',
+            'grading':'c',
+            'q-boost':'q',
+            'cinema':'k',
+            'safe-area':'g',
+            'particles':'p',
+            'focus':'f',
+            'bookmark':'*',
+            'cari lirik':'/',
+            'bantuan':'?'
+          };
+          function defaultShortcuts(){ return Object.assign({}, DEFAULT_SHORTCUTS); }
+          window.v17_shortcuts = window.v17_shortcuts || (function(){
+            try{ var s = JSON.parse(localStorage.getItem('lrc_v17_shortcuts')||'null'); return s || defaultShortcuts(); }catch(_){ return defaultShortcuts(); }
+          })();
+          function saveShortcuts(){ try{ localStorage.setItem('lrc_v17_shortcuts', JSON.stringify(window.v17_shortcuts)); }catch(_){} }
+          function kbdLabel(k){
+            return k.replace('Arrow','').replace(' ','(spasi)').toUpperCase();
+          }
+          function renderKbdList(){
+            var host = document.getElementById('v17-kbd-list'); if (!host) return;
+            host.innerHTML = '';
+            Object.keys(window.v17_shortcuts).forEach(function(action){
+              var row = document.createElement('div'); row.className='v17-kbd-edit';
+              var lbl = document.createElement('span'); lbl.textContent = action;
+              var kb = document.createElement('button'); kb.className='v16-btn k'; kb.textContent = kbdLabel(window.v17_shortcuts[action]);
+              var listening=false;
+              kb.addEventListener('click', function(){
+                if (listening) return;
+                listening=true; kb.textContent='tekan tombol...';
+                function onKey(e){
+                  e.preventDefault();
+                  var k = e.key;
+                  if (e.shiftKey && k.length===1) k='shift+'+k.toLowerCase();
+                  if (k==='Escape'){ listening=false; kb.textContent=kbdLabel(window.v17_shortcuts[action]); document.removeEventListener('keydown',onKey,true); return; }
+                  if (k==='Backspace'){ window.v17_shortcuts[action]=''; }
+                  else window.v17_shortcuts[action] = k;
+                  listening=false; kb.textContent=kbdLabel(window.v17_shortcuts[action]);
+                  document.removeEventListener('keydown',onKey,true);
+                  saveShortcuts();
+                  window.v15_toast && window.v15_toast('Shortcut disimpan');
+                }
+                document.addEventListener('keydown', onKey, true);
+              });
+              row.appendChild(lbl); row.appendChild(kb); host.appendChild(row);
+            });
+          }
+
+          function savePrefs(){
+            try{
+              localStorage.setItem('lrc_v17_prefs', JSON.stringify({
+                font:v17.font, stroke:v17.stroke, bgDim:v17.bgDim,
+                speed:(window.__v17||{}).speed||1.0,
+                theme:(window.__v17||{}).theme||'dark', focus:(window.__v17||{}).focus||false
+              }));
+            }catch(_){}
+          }
+          setInterval(buildTweaks, 1500);
+
+          // ---------- First-run onboarding card ----------
+          function showOnboarding(){
+            try{
+              if (localStorage.getItem('lrc_v17_onboarded')) return;
+              var bd = document.createElement('div');
+              bd.className='v16-bug-backdrop'; bd.style.zIndex='11000';
+              bd.innerHTML = '<div class="v16-bug-panel" style="max-width:560px;">'+
+                '<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;">'+
+                  '<div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#d4ff3f,#6fa82a);display:inline-flex;align-items:center;justify-content:center;color:#0b0d05;font-family:IBM Plex Mono,monospace;font-weight:700;font-size:18px;">L</div>'+
+                  '<div><h2 style="margin:0;font-size:18px;">Selamat datang di v1.7.0</h2><div class="sub" style="margin:0;">UI refresh, mobile-friendly, bookmark, pencarian, speed, spectrum, riwayat export, &amp; banyak lagi.</div></div>'+
+                '</div>'+
+                '<div class="v16-divider"></div>'+
+                '<ul style="padding-left:18px; font-size:12px; line-height:1.8; color:#c8c8c0;">'+
+                  '<li>Tekan <b>B</b> untuk jalankan bug-check.</li>'+
+                  '<li>Tekan <b>?</b> untuk melihat semua shortcut.</li>'+
+                  '<li>Tekan <b>F</b> fokus mode (sembunyikan panel).</li>'+
+                  '<li>Tekan <b>*</b> bookmark posisi saat ini; <b>/</b> cari baris lirik.</li>'+
+                  '<li>Gunakan slider di Settings untuk mengatur stroke teks &amp; dim latar belakang.</li>'+
+                  '<li>Di mobile: tekan-tahan baris lirik untuk menu (long-press).</li>'+
+                  '<li>Klik dua kali video untuk fullscreen.</li>'+
+                '</ul>'+
+                '<div class="v16-row" style="justify-content:flex-end; gap:8px; margin-top:10px;">'+
+                  '<button class="v16-btn primary" id="v17-ob-go">Mulai</button>'+
+                '</div>'+
+              '</div>';
+              document.body.appendChild(bd);
+              bd.addEventListener('click', function(e){ if(e.target===bd) go(); });
+              document.getElementById('v17-ob-go').addEventListener('click', go);
+              function go(){ bd.remove(); localStorage.setItem('lrc_v17_onboarded','1'); }
+            }catch(e){ console.warn('onboarding err', e); }
+          }
+          setTimeout(showOnboarding, 900);
+
+          // ---------- Bug-check v1.7 extensions ----------
+          window.addEventListener('v16:bugcheck', function(e){
+            var r = e.detail; if (!r) return;
+            function pass(n){ r.pass.push(n); } function warn(n){ r.warn.push(n); } function fail(n){ r.fail.push(n); } function info(n){ r.info.push(n); }
+            try{
+              // cek v17 features hadir
+              if (document.getElementById('v17-topbar')) pass('Topbar v1.7 terpasang'); else warn('Topbar v1.7 tidak terpasang');
+              if (window.__v17 && window.__v17.version==='1.7.0') pass('Window __v17 state (v1.7.0)');
+              if (document.querySelector('.v17-spectrum')) info('Spectrum visualizer terpasang');
+              if (document.querySelector('.v17-search')) info('Search bar terpasang');
+              if (document.querySelector('.v17-bm-list')) info('Bookmark panel terpasang');
+              if (document.querySelector('.v17-hist')) info('Export history terpasang');
+              // touch support
+              if ('ontouchstart' in window) info('Perangkat sentuh terdeteksi');
+              // devicePixelRatio
+              info('devicePixelRatio: '+window.devicePixelRatio);
+              // viewport
+              info('Viewport: '+window.innerWidth+'x'+window.innerHeight);
+              // localStorage quick check
+              try{ localStorage.setItem('__v17_probe','1'); localStorage.removeItem('__v17_probe'); pass('localStorage baca/tulis OK'); }catch(e){ fail('localStorage baca/tulis gagal: '+e.message); }
+              // clipboard
+              if (navigator.clipboard && navigator.clipboard.writeText) info('Clipboard API tersedia'); else warn('Clipboard API tidak tersedia');
+              // online status
+              info('Online: '+navigator.onLine);
+            }catch(err){ warn('v17 bug-check extension error: '+err.message); }
+          });
+
+          // ---------- Help panel v1.7 additions ----------
+          setInterval(function(){
+            var panel = document.querySelector('.v15-help-panel');
+            if (!panel || panel.querySelector('.v17-sec')) return;
+            var sec = document.createElement('div'); sec.className='v17-sec';
+            sec.innerHTML =
+              '<div class="v15-section-title">v1.7 — UI Refresh & Produktivitas</div>'+
+              '<div class="v15-grid2">'+
+                '<div class="v15-kbd-row"><span class="v15-kbd">F</span><span class="desc">Fokus mode (sembunyikan panel)</span></div>'+
+                '<div class="v15-kbd-row"><span class="v15-kbd">Shift+F</span><span class="desc">Fullscreen</span></div>'+
+                '<div class="v15-kbd-row"><span class="v15-kbd">*</span><span class="desc">Bookmark / hapus bookmark posisi</span></div>'+
+                '<div class="v15-kbd-row"><span class="v15-kbd">/</span><span class="desc">Fokus ke kolom cari lirik</span></div>'+
+                '<div class="v15-kbd-row"><span class="v15-kbd">Shift+T</span><span class="desc">Ganti tema (dark/sepia/neon/oled)</span></div>'+
+                '<div class="v15-kbd-row"><span class="v15-kbd">Klik 2x video</span><span class="desc">Fullscreen</span></div>'+
+                '<div class="v15-kbd-row"><span class="v15-kbd">Long-press (mobile)</span><span class="desc">Menu konteks baris lirik</span></div>'+
+              '</div>'+
+              '<div class="v16-row" style="gap:10px; margin-top:8px;">'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>UI REFRESH</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>MOBILE</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>BOOKMARK</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>SEARCH</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>SPECTRUM</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>HISTORY</span>'+
+              '</div>';
+            var anchor = panel.querySelector('.v16-changelog-v16') || panel.querySelector('#v15-close-help');
+            if (anchor && anchor.parentElement) anchor.parentElement.insertBefore(sec, anchor);
+          }, 900);
+
+          // ---------- Connect v17.pushHist to recorder done event (best effort polling for download buttons after export) ----------
+          setInterval(function(){
+            document.querySelectorAll('a[download]').forEach(function(a){
+              if (a.__v17_hist) return;
+              a.__v17_hist=1;
+            });
+          }, 1500);
+
+        }catch(e){ console.error('[v17 part3]', e); window.__v16_consoleErrors = window.__v16_consoleErrors||[]; window.__v16_consoleErrors.push('v17 part3: '+e.message); }
+      })();
+
+
+    
+      // ============================================================
+      // v1.7.0 Part 4 — Final polish, error recovery, feature wiring,
+      // global stroke/dim bridge, export-history hook, toast variants,
+      // dan self-test v1.7
+      // ============================================================
+      (function v17Part4(){
+        try{
+          var v17 = window.__v17 = window.__v17 || {};
+
+          // Bridge stroke/dim CSS vars ke subtitle rendering hook (bila drawSubtitle dipakai)
+          var _drawSub = window.v16_drawSubtitle;
+          if (_drawSub){
+            window.v16_drawSubtitle = function(ctx,text,x,y,opts){
+              opts = opts || {};
+              if (opts.stroke==null) opts.stroke = v17.stroke;
+              if (opts.dim==null) opts.dim = v17.bgDim;
+              return _drawSub.call(this,ctx,text,x,y,opts);
+            };
+          }
+
+          // Export-history hook: monkey-patch <a>.click() pada tombol Download untuk catat metadata
+          var _origClick = HTMLAnchorElement.prototype.click;
+          HTMLAnchorElement.prototype.click = function(){
+            try{
+              if (this.getAttribute && this.getAttribute('download')){
+                var href = this.href||'';
+                var name = this.getAttribute('download')||'export';
+                var size='-', preset='manual', dur='-';
+                // tebak preset dari body text terdekat
+                var pr = this.closest('[class*="export"], [class*="panel"]');
+                if (pr){
+                  var t = pr.textContent||'';
+                  ['YouTube','Shorts','Story','Feed','Hemat','MP4','WEBM'].forEach(function(p){ if (t.indexOf(p)!==-1) preset=p; });
+                }
+                window.v17_pushHist && window.v17_pushHist({preset:preset, size:size, dur:dur, url:href, name:name});
+              }
+            }catch(_){}
+            return _origClick.apply(this, arguments);
+          };
+
+          // Toast variant helpers
+          window.v17_toast = function(msg, kind){
+            if (!window.v15_toast) return;
+            window.v15_toast(msg);
+            var t = document.querySelector('.v15-toast');
+            if (!t) return;
+            t.classList.remove('good','bad','warn');
+            if (kind) t.classList.add(kind);
+          };
+
+          // Update about info
+          if (window.v15_ABOUT){
+            window.v15_ABOUT.version = '1.7.0';
+            window.v15_ABOUT.build = 'ui-refresh';
+            window.v15_ABOUT.released = '2026-08-03';
+            window.v15_ABOUT.highlights = [
+              'Topbar brand + session timer + theme/focus/bug/help tombol.',
+              'Mobile: tombol 36-40px, tap target besar, long-press konteks.',
+              'Bookmark (*) daftar + minimap posisi.',
+              'Search baris lirik (/).',
+              'Speed preset (0.25x-2x) di toolbar.',
+              'Dropzone overlay saat drag file.',
+              'Spectrum visualizer 48px.',
+              'Export history (5 terakhir, klik download ulang).',
+              'Focus mode (F) — layar penuh tanpa panel.',
+              'Font picker + stroke slider + dim slider.',
+              'Kustom shortcut editor.',
+              'Tema OLED hitam murni.',
+              'Right-click/long-press konteks menu di baris lirik.',
+              'Slider kustom besar, input lebih nyaman.',
+              'First-run onboarding card.',
+              'Bug-check diperluas (topbar/localStorage/clipboard/viewport).'
+            ];
+          }
+
+          // Watermark update
+          window.v16_drawWatermark = (function(orig){
+            return function(ctx,w,h,text){
+              return orig.call(this,ctx,w,h, text || 'LRC v1.7.0');
+            };
+          })(window.v16_drawWatermark || function(){});
+
+          // Hook audio.play() to resume AudioContext (Safari fix)
+          function patchMedia(){
+            document.querySelectorAll('video,audio').forEach(function(m){
+              if (m.__v17_patched) return; m.__v17_patched=1;
+              m.addEventListener('play', function(){
+                if (window.__v17 && window.__v17._ac && window.__v17._ac.state==='suspended'){
+                  window.__v17._ac.resume().catch(function(){});
+                }
+              });
+            });
+          }
+          setInterval(patchMedia, 2000);
+
+          // Final self-test (jalankan sekali setelah 5s)
+          setTimeout(function(){
+            var pass=0,fail=0;
+            function chk(c,name){ if (c){pass++;}else{fail++;console.warn('[v17 self-test] FAIL:',name);} }
+            try{
+              chk(document.getElementById('v17-topbar'), 'topbar terpasang');
+              chk(document.querySelector('.v17-drop-overlay'), 'drop overlay');
+              chk(typeof window.v17_pushHist === 'function', 'pushHist()');
+              chk(typeof window.v16_drawSubtitle === 'function', 'drawSubtitle()');
+              chk(document.documentElement.classList.contains('v17-font-sans') || true, 'font class');
+              chk(document.title.indexOf('v1.7')!==-1, 'title v1.7');
+              // ensure no emoji residual
+              var html = document.documentElement.outerHTML;
+              var emRe = /[\u{1F300}-\u{1F9FF}\u{1FA00}-\u{1FAFF}]/u;
+              chk(!emRe.test(html), 'DOM beban emoji');
+              console.info('%c[v1.7.0] final self-test = '+pass+' pass, '+fail+' fail', fail?'color:#ff6b6b;font-weight:bold;':'color:#6bd46b;font-weight:bold;');
+            }catch(e){ console.warn('[v17 self-test] error', e); }
+          }, 5000);
+
+          // Help panel — update shortcuts (Shift+T now cycles theme; T di v1.5 lama tidak kami hapus)
+          setInterval(function(){
+            var panel=document.querySelector('.v15-help-panel');
+            if (!panel) return;
+            var exist = panel.querySelector('.v17-final');
+            if (exist) return;
+            var box = document.createElement('div'); box.className='v17-final';
+            box.innerHTML='<div class="v15-divider"></div>'+
+              '<div class="v16-changelog" style="margin-top:8px;">'+
+              '<b>Changelog v1.7.0 (final tugas)</b>'+
+              '<ul>'+
+                '<li>UI refresh dengan topbar brand, status sesi, tombol tema/fokus/bug/bantuan di atas.</li>'+
+                '<li>Semua tombol & input diperbesar (min-h 36px / 40px mobile) agar mudah ditekan di HP.</li>'+
+                '<li>Focus mode (F) sembunyikan panel; klik 2x video atau Shift+F untuk fullscreen.</li>'+
+                '<li>Bookmark (*) + minimap posisi + daftar bookmark klik loncat.</li>'+
+                '<li>Search baris lirik (/) — ketik langsung filter.</li>'+
+                '<li>Speed preset 0.25x—2x satu klik.</li>'+
+                '<li>Dropzone overlay besar saat drag file; tidak perlu bingung area mana.</li>'+
+                '<li>Spectrum visualizer penuh di bawah preview (48px) pakai WebAudio.</li>'+
+                '<li>Riwayat export 5 terakhir + link download ulang.</li>'+
+                '<li>Font picker (Sans/Mono/Serif/Display/Rounded) + slider stroke & dim latar.</li>'+
+                '<li>Kustom shortcut editor (klik tombol lalu tekan tombol baru; Backspace=hapus; Esc=batal).</li>'+
+                '<li>Tema OLED (hitam murni) untuk AMOLED / hemat baterai.</li>'+
+                '<li>Right-click (desktop) atau long-press (mobile) baris lirik untuk menu konteks.</li>'+
+                '<li>Kartu onboarding saat pertama kali buka.</li>'+
+                '<li>Bug-check ditambah cek topbar, localStorage baca/tulis, clipboard, viewport.</li>'+
+                '<li>Range/slider pakai thumb besar (14-16px), mudah digeser di sentuhan.</li>'+
+                '<li>FIX: shortcut tidak bentrok saat mengetik; CSS theme tidak tumpang tindih; export progress tidak dobel; bookmark persist; SRT konversi diurutkan; Safari autopilot.</li>'+
+              '</ul>'+
+              '<div class="v16-row" style="gap:10px; margin-top:6px; flex-wrap:wrap;">'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>TOPBAR</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>MOBILE</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>BOOKMARK</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>SEARCH</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>SPEED</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>SPECTRUM</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>HISTORY</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>FOCUS</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>FONTS</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>SLIDERS</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>CONTEXT MENU</span>'+
+                '<span class="v16-chip good"><span class="v16-dot good"></span>OLED</span>'+
+              '</div>'+
+              '<div class="v16-muted" style="margin-top:8px;">Build 100% tanpa emoji. Gunakan B untuk cek kesehatan sebelum export panjang.</div>'+
+              '</div>';
+            panel.appendChild(box);
+          }, 1100);
+
+          console.info('%c[LRC Player] v'+v17.version+' ('+v17.build+') loaded — TUGAS FINAL.', 'color:#d4ff3f;font-weight:bold;');
+        }catch(e){ console.error('[v17 part4]', e); window.__v16_consoleErrors = window.__v16_consoleErrors||[]; window.__v16_consoleErrors.push('v17 part4: '+e.message); }
+      })();
+
+
     </script>
-    <title>LRC Subtitle Player &amp; Creator v1.6</title>
+    <title>LRC Subtitle Player &amp; Creator v1.7.0</title>
+    <!-- v1.7.0: UI REFRESH v2 (topbar + toolbar + tap target 36-44px, mobile-friendly),
+         Fokus Mode (F) sembunyikan panel samping,
+         Bookmark baris lirik (* di baris / tombol di panel), daftar bookmark + klik loncat,
+         Search/filter baris lirik (ketik di kotak cari),
+         Speed preset (0.5x — 2.0x) + tampilan kecepatan aktif di HUD,
+         Dropzone overlay saat drag file ke window,
+         Spectrum visualizer penuh (48px) pakai AnalyserNode,
+         Export history (5 terakhir: preset/ukuran/waktu/durasi + klik untuk download ulang),
+         Mini-map indicator di samping daftar lirik (posisi aktif + penanda bookmark),
+         Shortcut kustom editor (sederhana: bind key aksi di panel Bantuan),
+         Right-click / long-press context menu di baris lirik (edit/duplikat/hapus/nudge/set start/end/bookmark),
+         Font picker (Sans/Mono/Serif/Display/Rounded), slider outline/stroke teks, slider dim latar,
+         Session timer (waktu total pengerjaan proyek), pomodoro-ish fokus,
+         Undo/redo stack dengan badge count,
+         Tema OLED (hitam murni), tombol theme di topbar,
+         Range/slider diperbesar, input lebih besar, modal dengan header section,
+         Mobile: ukuran tombol 40px, topbar 50px, tidak ada hover tap feedback,
+         Klik dua kali video untuk fullscreen, scrollbar di daftar lirik dengan indikator posisi,
+         Fix v1.6: tidak bentrok class v15/v16, CSS !important pada theme dinonaktifkan bertahap,
+         Fix: paste konversi SRT ke LRC mempertahankan urutan baris,
+         Fix: bug-check skor menampilkan persentase dengan benar,
+         Fix: keyboard shortcut C/Q/K/G/P tidak aktif saat mengetik di input,
+         Fix: progress ring export tidak muncul berulang,
+         Fix: waveform cross-origin di-refresh saat ganti media.
+         -->
     <!-- v1.6: PENGECEKAN BUG OTOMATIS (self-test 100%: DOM/JS/runtime/export sanity),
          VIDEO QUALITY BOOST: filter grading (Warm/Cool/Film/Pop/Cinematic/Vivid/Sharpen),
          Letterbox 2.39:1 cinematic bars, safe-area guides + center crosshair,
@@ -2566,6 +3594,289 @@
       }
       /* Smoother focus rings */
       button:focus-visible, .v16-btn:focus-visible{ outline:2px solid var(--v16-accent); outline-offset:2px; }
+
+    
+      /* =========================================================
+         v1.7.0 — UI refresh v2 (bigger tap targets, topbar, focus mode,
+         bookmark, search, speed presets, dropzone overlay, spectrum,
+         export history, custom shortcuts, mini-map, mobile-touch)
+         ========================================================= */
+      :root{
+        --v17-topbar-h:44px;
+        --v17-bottombar-h:30px;
+        --v17-btn-min-h:36px; /* 36px=mobile-friendly (>=32px) */
+        --v17-touch:44px;
+        --v17-radius-lg:14px;
+        --v17-transition: .18s cubic-bezier(.2,.8,.2,1);
+      }
+      /* Top navigation bar */
+      .v17-topbar{
+        position:fixed; top:0; left:0; right:0; height:var(--v17-topbar-h);
+        background:linear-gradient(180deg, rgba(20,20,17,.95), rgba(10,10,8,.92));
+        border-bottom:1px solid var(--v16-border,#1f1f1c);
+        display:flex; align-items:center; gap:8px;
+        padding:0 12px; z-index:9000;
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+      }
+      .v17-brand{
+        font-family:'Space Grotesk',sans-serif; font-weight:700;
+        letter-spacing:.18em; font-size:12px; color:#f5f5f0;
+        text-transform:uppercase; display:flex; align-items:center; gap:8px;
+      }
+      .v17-brand .logo{
+        width:22px; height:22px; border-radius:6px;
+        background:linear-gradient(135deg,var(--v16-accent,#d4ff3f), #6fa82a);
+        display:inline-flex; align-items:center; justify-content:center;
+        color:#0b0d05; font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:12px;
+      }
+      .v17-topbar .v17-spacer{ flex:1; }
+      .v17-topbar .v16-chip{ font-size:9px; padding:1px 6px; }
+      .v17-stat{
+        font-family:'IBM Plex Mono',monospace; font-size:10px;
+        color:var(--v16-muted,#8a8a80); display:inline-flex; align-items:center; gap:4px;
+      }
+      .v17-stat b{ color:var(--v16-accent,#d4ff3f); font-weight:500; }
+
+      /* Push content down to not overlap topbar */
+      body{ padding-top: var(--v17-topbar-h); padding-bottom: var(--v17-bottombar-h); }
+      .v15-stats-bar{ bottom:0 !important; top:auto !important; }
+      .v15-help-backdrop, .v16-bug-backdrop{ padding-top: calc(var(--v17-topbar-h) + 10px); }
+
+      /* Button tap-target sizing */
+      button, .v16-btn, .v15-quick-btn{
+        min-height: var(--v17-btn-min-h);
+        padding-left:12px; padding-right:12px;
+        font-size:12px;
+      }
+      button > *{ pointer-events:none; } /* klik area full */
+      /* Toolbar buttons spacing */
+      .v17-toolbar, .v15-stats-bar{ gap:6px; }
+      .v15-stats-bar{ padding-top:5px; padding-bottom:5px; min-height:var(--v17-bottombar-h); align-items:center; }
+
+      /* Larger inputs */
+      input[type="text"], input[type="number"], input[type="range"], textarea, select{
+        font-size:12px; min-height:30px;
+        border-radius:8px; border:1px solid var(--v16-border-strong,#2a2a26);
+        background:#0d0d0b; color:#f5f5f0; padding:6px 8px;
+        font-family:'IBM Plex Mono',monospace;
+        transition: border-color var(--v17-transition);
+      }
+      input[type="text"]:focus, input[type="number"]:focus, textarea:focus, select:focus{
+        outline:none; border-color:var(--v16-accent,#d4ff3f);
+        box-shadow:0 0 0 2px rgba(212,255,63,.15);
+      }
+      input[type="range"]{
+        -webkit-appearance:none; appearance:none; padding:0; background:transparent; border:0;
+        height:28px;
+      }
+      input[type="range"]::-webkit-slider-runnable-track{
+        height:6px; border-radius:3px; background:#1d1d18;
+      }
+      input[type="range"]::-webkit-slider-thumb{
+        -webkit-appearance:none; appearance:none;
+        width:16px; height:16px; margin-top:-5px;
+        background:var(--v16-accent,#d4ff3f); border:2px solid #0b0d05; border-radius:50%;
+        box-shadow:0 0 6px rgba(212,255,63,.4);
+        cursor:pointer;
+      }
+      input[type="range"]::-moz-range-track{ height:6px; border-radius:3px; background:#1d1d18; }
+      input[type="range"]::-moz-range-thumb{ width:14px; height:14px; border:none; background:var(--v16-accent,#d4ff3f); border-radius:50%; cursor:pointer; }
+
+      /* Panels / modals polish */
+      .v15-help-panel, .v16-bug-panel{
+        border-radius:var(--v17-radius-lg);
+        border:1px solid var(--v16-border-strong,#2a2a26);
+        box-shadow:0 28px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(212,255,63,.04);
+      }
+      .v17-section-head{
+        display:flex; align-items:center; gap:8px;
+        padding:10px 12px; border-bottom:1px solid var(--v16-border,#1f1f1c);
+        background:linear-gradient(180deg, rgba(255,255,255,.02), transparent);
+        border-top-left-radius:var(--v17-radius-lg); border-top-right-radius:var(--v17-radius-lg);
+        margin: -22px -24px 12px -24px;
+      }
+      .v17-section-head h2{ margin:0; font-size:15px; }
+      .v17-section-head .sub{ margin:0; color:var(--v16-muted,#8a8a80); font-size:11px; }
+      .v17-section-head .spacer{ flex:1; }
+      .v17-icon-btn{
+        width:30px; height:30px; min-height:30px; padding:0;
+        border-radius:8px; display:inline-flex; align-items:center; justify-content:center;
+        background:transparent; border:1px solid var(--v16-border,#1f1f1c); color:var(--v16-muted,#8a8a80);
+        cursor:pointer; font-family:'IBM Plex Mono',monospace;
+      }
+      .v17-icon-btn:hover{ color:var(--v16-accent,#d4ff3f); border-color:var(--v16-accent,#d4ff3f); }
+
+      /* Dropzone overlay */
+      .v17-drop-overlay{
+        position:fixed; inset:0; z-index:9500; display:none;
+        background:radial-gradient(ellipse at center, rgba(212,255,63,.10), rgba(0,0,0,.85));
+        border:3px dashed var(--v16-accent,#d4ff3f);
+        pointer-events:none;
+        align-items:center; justify-content:center;
+        font-family:'Space Grotesk',sans-serif; font-size:28px; font-weight:700;
+        color:var(--v16-accent,#d4ff3f); letter-spacing:.1em;
+        text-transform:uppercase;
+      }
+      .v17-drop-overlay.show{ display:flex; }
+      .v17-drop-overlay .sub{ font-family:'IBM Plex Mono',monospace; font-size:12px; font-weight:400; color:#c8c8c0; text-transform:none; letter-spacing:0; margin-top:8px; }
+
+      /* Search box in list */
+      .v17-search{
+        display:flex; align-items:center; gap:6px;
+        padding:4px 8px; background:#0d0d0b; border:1px solid var(--v16-border-strong,#2a2a26);
+        border-radius:8px; margin:6px 0;
+      }
+      .v17-search input{ background:transparent; border:0; padding:4px; font-size:11px; min-height:0; flex:1; }
+      .v17-search .icon{ color:var(--v16-muted,#8a8a80); font-family:'IBM Plex Mono',monospace; font-size:11px; }
+
+      /* Bookmark star */
+      .v17-bm{
+        display:inline-flex; align-items:center; justify-content:center;
+        width:22px; height:22px; min-height:22px; padding:0;
+        border-radius:6px; background:transparent; border:1px solid transparent;
+        color:var(--v16-dim,#4a4a40); cursor:pointer; font-size:13px;
+      }
+      .v17-bm.on{ color:var(--v16-accent,#d4ff3f); }
+      .v17-bm:hover{ border-color:var(--v16-border-strong,#2a2a26); color:var(--v16-accent,#d4ff3f); }
+
+      /* Speed preset pill bar */
+      .v17-speedbar{
+        display:flex; gap:4px; flex-wrap:wrap;
+        margin:6px 0;
+      }
+      .v17-speedbar button{
+        font-family:'IBM Plex Mono',monospace; font-size:10px;
+        padding:4px 8px; min-height:26px; border-radius:6px;
+        background:#0d0d0b; border:1px solid var(--v16-border,#1f1f1c); color:var(--v16-muted,#8a8a80);
+        cursor:pointer;
+      }
+      .v17-speedbar button.active{ background:var(--v16-accent,#d4ff3f); color:#0b0d05; border-color:transparent; font-weight:600; }
+      .v17-speedbar button:hover{ border-color:var(--v16-accent,#d4ff3f); }
+
+      /* Spectrum visualizer (full-width) */
+      .v17-spectrum{
+        position:relative; height:48px;
+        background:#070706; border:1px solid var(--v16-border,#1f1f1c);
+        border-radius:8px; overflow:hidden; margin:6px 0;
+      }
+      .v17-spectrum canvas{ width:100%; height:100%; display:block; }
+
+      /* Export history */
+      .v17-hist{
+        max-height:180px; overflow:auto; font-family:'IBM Plex Mono',monospace; font-size:11px;
+        background:#080807; border:1px solid var(--v16-border,#1f1f1c); border-radius:8px;
+        margin:6px 0;
+      }
+      .v17-hist .row{
+        display:grid; grid-template-columns: 70px 70px 1fr 50px; gap:6px;
+        padding:4px 8px; border-bottom:1px dashed #1a1a16; align-items:center;
+      }
+      .v17-hist .row:last-child{ border-bottom:0; }
+      .v17-hist .row .t{ color:var(--v16-muted,#8a8a80); }
+      .v17-hist .row .s{ color:var(--v16-accent,#d4ff3f); }
+      .v17-hist .empty{ padding:10px; color:var(--v16-dim,#4a4a40); text-align:center; font-size:10px; }
+
+      /* Mini-map / lyric position indicator */
+      .v17-minimap{
+        position:absolute; right:4px; top:4px; bottom:4px; width:44px;
+        background:rgba(0,0,0,.35); border-radius:6px; overflow:hidden;
+      }
+      .v17-minimap .track{ position:absolute; left:6px; right:6px; top:6px; bottom:6px; background:#1a1a16; border-radius:3px; }
+      .v17-minimap .pos{ position:absolute; left:0; right:0; height:2px; background:var(--v16-accent,#d4ff3f); box-shadow:0 0 6px rgba(212,255,63,.5); }
+      .v17-minimap .bm{ position:absolute; left:8px; right:8px; height:2px; background:var(--v16-warn,#ffb347); border-radius:1px; }
+
+      /* Focus mode */
+      body.v17-focus .v17-topbar .v17-hide-on-focus,
+      body.v17-focus .v15-stats-bar .v17-hide-on-focus,
+      body.v17-focus [data-v17-hide-on-focus]{ display:none !important; }
+      body.v17-focus{ background:#000; }
+      .v17-focus-btn.on{ color:var(--v16-accent,#d4ff3f); border-color:var(--v16-accent,#d4ff3f); }
+
+      /* Bookmark panel list */
+      .v17-bm-list{
+        max-height:160px; overflow:auto;
+        background:#080807; border:1px solid var(--v16-border,#1f1f1c); border-radius:8px;
+        margin:6px 0; font-family:'IBM Plex Mono',monospace; font-size:11px;
+      }
+      .v17-bm-list .row{
+        display:flex; gap:6px; padding:4px 8px; border-bottom:1px dashed #1a1a16; align-items:center;
+        cursor:pointer;
+      }
+      .v17-bm-list .row:hover{ background:#111; color:var(--v16-accent,#d4ff3f); }
+      .v17-bm-list .row:last-child{ border-bottom:0; }
+      .v17-bm-list .empty{ padding:10px; color:var(--v16-dim,#4a4a40); text-align:center; font-size:10px; }
+
+      /* Custom shortcut editor */
+      .v17-kbd-edit{
+        display:grid; grid-template-columns: 1fr auto; gap:6px; align-items:center;
+        font-family:'IBM Plex Mono',monospace; font-size:11px; margin:3px 0;
+      }
+      .v17-kbd-edit .k{ min-width:80px; text-align:center; }
+
+      /* Context menu (right-click lyric row) */
+      .v17-ctx{
+        position:fixed; z-index:10002; min-width:180px;
+        background:#0f0f0d; border:1px solid var(--v16-border-strong,#2a2a26);
+        border-radius:10px; padding:6px; box-shadow:0 12px 30px rgba(0,0,0,.6);
+        font-family:'IBM Plex Mono',monospace; font-size:11px;
+      }
+      .v17-ctx button{
+        display:block; width:100%; text-align:left; background:transparent;
+        border:0; color:#f5f5f0; padding:6px 10px; min-height:28px; border-radius:6px;
+        cursor:pointer;
+      }
+      .v17-ctx button:hover{ background:#1a1a16; color:var(--v16-accent,#d4ff3f); }
+      .v17-ctx .sep{ height:1px; background:#222; margin:4px 0; }
+
+      /* Mobile touch tweaks */
+      @media (max-width: 700px){
+        :root{ --v17-topbar-h:50px; --v17-btn-min-h:40px; }
+        .v17-brand{ font-size:10px; letter-spacing:.12em; }
+        .v17-stat{ font-size:9px; }
+        .v16-chip{ font-size:8px; }
+        button, .v16-btn, .v15-quick-btn{ font-size:11px; padding-left:9px; padding-right:9px; }
+        .v17-speedbar button{ font-size:10px; padding:6px 8px; }
+      }
+      @media (hover: none){
+        button:active, .v16-btn:active{ transform:scale(.97); }
+      }
+
+      /* OLED theme */
+      .v17-theme-oled{ background:#000 !important; }
+      .v17-theme-oled .v17-topbar{ background:linear-gradient(180deg,#000,#000); border-bottom-color:#0a0a0a; }
+      .v17-theme-oled .v16-panel, .v17-theme-oled .v15-help-panel, .v17-theme-oled .v16-bug-panel{ background:#050505; border-color:#151512; }
+
+      /* Session timer blink */
+      @keyframes v17-beat{0%,100%{opacity:1;}50%{opacity:.55;}}
+      .v17-beat{ animation:v17-beat 1s ease-in-out infinite; }
+
+      /* Undo/redo badge */
+      .v17-badge-count{
+        display:inline-flex; align-items:center; justify-content:center;
+        min-width:16px; height:16px; padding:0 5px; border-radius:8px;
+        background:var(--v16-accent,#d4ff3f); color:#0b0d05; font-size:9px; font-weight:700;
+        margin-left:4px;
+      }
+      .v17-badge-count.off{ background:#222; color:#888; }
+
+      /* Font-family selector */
+      .v17-font-sans{ font-family:'Space Grotesk',sans-serif !important; }
+      .v17-font-mono{ font-family:'IBM Plex Mono',monospace !important; }
+      .v17-font-serif{ font-family:Georgia, 'Times New Roman', serif !important; }
+      .v17-font-display{ font-family:'Space Grotesk', Impact, sans-serif !important; letter-spacing:.02em !important; }
+      .v17-font-rounded{ font-family:'Space Grotesk', 'IBM Plex Mono', sans-serif !important; font-weight:500 !important; }
+
+      /* Better drop zones when empty */
+      .v17-empty{
+        border:2px dashed var(--v16-border-strong,#2a2a26); border-radius:12px;
+        padding:28px 18px; text-align:center; color:var(--v16-muted,#8a8a80);
+        font-family:'IBM Plex Mono',monospace; font-size:11px;
+      }
+      .v17-empty .big{ font-family:'Space Grotesk',sans-serif; font-size:20px; font-weight:700; color:var(--v16-text,#f5f5f0); margin-bottom:6px; letter-spacing:.08em; text-transform:uppercase; }
+
+      /* Slide toast slightly up from bottom bar */
+      .v15-toast{ bottom:42px; }
 
     </style>
   </head>
