@@ -18956,7 +18956,7 @@
                     /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[10px] text-[#d4ff3f] text-center", children: formatTimeWithMs2(hoverPct * duration) }),
                     (() => {
                       const t = hoverPct * duration + offset / 1e3;
-                      const i = getCurrentLyricIndex(lyrics, t);
+                      const i = getCurrentLyricIndex(lyrics, t, lyricDisplayDuration);
                       const txt = i >= 0 ? lyrics[i].text : "";
                       return txt ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[9px] text-[#4a4a4a] text-center max-w-[220px] truncate mt-0.5", children: txt }) : null;
                     })()
@@ -19454,7 +19454,7 @@
       const totalDur = previewDur > 0 ? previewDur : 0;
       // When animation is on, loop the preview so the in/out transition is visible.
       if (animEnabled && lyrics.length > 0) {
-        const anchorIdx = getCurrentLyricIndex(lyrics, previewTime + offset / 1e3);
+        const anchorIdx = getCurrentLyricIndex(lyrics, previewTime + offset / 1e3, lyricDisplayDuration);
         const anchor = anchorIdx >= 0 ? lyrics[anchorIdx] : lyrics[0];
         const cycleMs = Math.max(1200, (animSpeed || 300) + 900);
         const t0 = (typeof performance !== "undefined" ? performance.now() : Date.now());
