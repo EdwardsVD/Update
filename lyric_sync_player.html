@@ -16644,7 +16644,7 @@
   var import_react = __toESM(require_react(), 1);
   var import_jsx_runtime = __toESM(require_jsx_runtime(), 1);
   function SetupScreen({ onStartLRC, onStartTapSync, onStartSubtitleMode, onRestoreSession }) {
-    const [mode, setMode] = (0, import_react.useState)("subtitle");
+    const [mode, setMode] = (0, import_react.useState)("lrc");
     const [session, setSession] = (0, import_react.useState)(null);
     (0, import_react.useEffect)(() => {
       setSession(loadSession());
@@ -16717,7 +16717,7 @@
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "absolute inset-0 flex flex-col items-center justify-center gap-7 z-20 p-6 text-center", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "font-mono text-xs tracking-[0.28em] uppercase text-[#d4ff3f]", children: [
         "Lyric Sync Player ",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "text-[#4a4a4a]", children: "v1.5" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "text-[#4a4a4a]", children: "v1.8" })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { className: "text-[clamp(28px,5vw,44px)] font-bold tracking-tight", children: "Masukin lagu & lirik" }),
       session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "flex items-center gap-3 border border-[#d4ff3f]/40 bg-[#d4ff3f]/5 rounded-sm px-4 py-2.5 max-w-[560px]", children: [
@@ -16759,8 +16759,8 @@
         )
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "flex gap-[2px] bg-[#1e1e1e] rounded-sm overflow-hidden", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: tabClass("subtitle"), onClick: () => setMode("subtitle"), children: "SUBTITLE MODE" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: tabClass("lrc"), onClick: () => setMode("lrc"), children: "Punya .lrc" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: tabClass("subtitle"), onClick: () => setMode("subtitle"), children: "VIDEO EDITOR" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: tabClass("lrc"), onClick: () => setMode("lrc"), children: "LYRIC PLAYER (.LRC)" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: tabClass("plain"), onClick: () => setMode("plain"), children: "Tap-to-Sync" })
       ] }),
       mode === "subtitle" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "flex flex-col items-center gap-5", children: [
@@ -17215,13 +17215,19 @@
     const ms = Math.floor(t % 1 * 10);
     return `${m}:${s}.${ms}`;
   }
-  function getCurrentLyricIndex(lyrics, currentTime) {
+  function getCurrentLyricIndex(lyrics, currentTime, maxDisplaySeconds = Infinity) {
+    // A timestamp starts a lyric; it must not stay on screen forever when
+    // the next timestamp is far away.  The shorter of the next timestamp
+    // and the configured display length defines its visible window.
     let idx = -1;
     for (let i = 0; i < lyrics.length; i++) {
       if (lyrics[i].time <= currentTime) idx = i;
       else break;
     }
-    return idx;
+    if (idx < 0) return -1;
+    const nextTime = idx + 1 < lyrics.length ? lyrics[idx + 1].time : Infinity;
+    const expiresAt = Math.min(nextTime, lyrics[idx].time + Math.max(0.1, Number(maxDisplaySeconds) || 5));
+    return currentTime < expiresAt ? idx : -1;
   }
   function createParticle(w, h) {
     return {
@@ -18035,6 +18041,7 @@
     const [animType, setAnimType] = (0, import_react3.useState)("fade");
     const [animSpeed, setAnimSpeed] = (0, import_react3.useState)(300);
     const [offset, setOffset] = (0, import_react3.useState)(0);
+    const [lyricDisplayDuration, setLyricDisplayDuration] = (0, import_react3.useState)(5);
     const [showEditor, setShowEditor] = (0, import_react3.useState)(false);
     const [playbackRate, setPlaybackRate] = (0, import_react3.useState)(1);
     const [volume, setVolume] = (0, import_react3.useState)(1);
@@ -18179,6 +18186,7 @@
           mp4Name: mp4File?.name || "",
           lyrics,
           offset,
+          lyricDisplayDuration,
           style,
           effects,
           animType,
@@ -18187,7 +18195,7 @@
         });
       }, 800);
       return () => clearTimeout(t);
-    }, [lyrics, offset, style, effects, animType, animSpeed, animEnabled, audioFile, mp4File]);
+    }, [lyrics, offset, lyricDisplayDuration, style, effects, animType, animSpeed, animEnabled, audioFile, mp4File]);
     const onTimeUpdate = (0, import_react3.useCallback)(() => {
       const audio = audioRef.current;
       if (!audio) return;
@@ -18204,14 +18212,14 @@
         setDuration(d);
       }
       const adjusted = audio.currentTime + offset / 1e3;
-      const idx = getCurrentLyricIndex(lyrics, adjusted);
+      const idx = getCurrentLyricIndex(lyrics, adjusted, lyricDisplayDuration);
       if (idx !== currentIndexRef.current) {
         setFadingIndex(currentIndexRef.current);
         currentIndexRef.current = idx;
         setCurrentIndex(idx);
         setAnimKey((k) => k + 1);
       }
-    }, [lyrics, offset, loopOn, loopA, loopB]);
+    }, [lyrics, offset, lyricDisplayDuration, loopOn, loopA, loopB]);
     const togglePlay = () => {
       const audio = audioRef.current;
       if (!audio) return;
@@ -18441,9 +18449,9 @@
     };
     const displayTime = scrubTime !== null ? scrubTime : currentTime;
     const progressPercent = duration > 0 ? Math.max(0, Math.min(100, displayTime / duration * 100)) : 0;
-    let activeText = currentIndex >= 0 ? lyrics[currentIndex].text : "[Musik]";
+    let activeText = currentIndex >= 0 ? lyrics[currentIndex].text : "";
     if (effects.zeroEmoji && currentIndex >= 0) {
-      activeText = removeEmojis(activeText) || "[Musik]";
+      activeText = removeEmojis(activeText) || "";
     }
     if (style.uppercase) {
       activeText = activeText.toUpperCase();
@@ -18898,6 +18906,11 @@
               children: "Reset ke 0"
             }
           ),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "pt-3 mt-3 border-t border-[#1e1e1e]", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { className: "font-mono text-[10px] text-[#f5f5f0] uppercase tracking-wider block mb-1", children: ["Durasi tampil lirik: ", lyricDisplayDuration, " dtk"] }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { type: "range", min: 1, max: 15, step: 0.5, value: lyricDisplayDuration, onChange: (e) => setLyricDisplayDuration(+e.target.value), className: "w-full accent-[#d4ff3f]" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "font-mono text-[8px] text-[#4a4a4a] mt-1", children: "Sesudah durasi ini, layar kosong sampai lirik berikutnya. Tidak ada teks [Musik]." })
+          ] }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "flex items-center justify-between pt-3 mt-3 border-t border-[#1e1e1e]", children: [
             /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "text-left", children: [
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "font-mono text-[10px] text-[#f5f5f0] uppercase", children: "Preview baris berikutnya" }),
@@ -19109,7 +19122,7 @@
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             "button",
             {
-              onClick: () => onExportVideo(style, effects, offset, { animEnabled, animType, animSpeed }),
+              onClick: () => onExportVideo(style, effects, offset, { animEnabled, animType, animSpeed }, lyricDisplayDuration),
                 className: "bg-transparent border border-[#d4ff3f] text-[#d4ff3f] font-mono text-[10px] tracking-wider uppercase px-3 py-1.5 cursor-pointer hover:bg-[#d4ff3f] hover:text-[#050505] transition-all",
                 children: "EXPORT"
               }
@@ -19133,7 +19146,8 @@
     onBack,
     animEnabled: initAnimEnabled,
     animType: initAnimType,
-    animSpeed: initAnimSpeed
+    animSpeed: initAnimSpeed,
+    lyricDisplayDuration = 5
   }) {
     const canvasRef = (0, import_react4.useRef)(null);
     const audioRef = (0, import_react4.useRef)(null);
@@ -19273,7 +19287,7 @@
           });
         }
         const adjusted = currentTime + offset / 1e3;
-        const idx = getCurrentLyricIndex(lyrics, adjusted);
+        const idx = getCurrentLyricIndex(lyrics, adjusted, lyricDisplayDuration);
         const scale = quality === "1080" ? 1.5 : 1;
         const fs = Math.round(fontSize * scale);
         if (glow) {
@@ -19314,7 +19328,7 @@
         };
         if (idx >= 0) {
           let text = lyrics[idx].text;
-          if (zeroEmoji) text = removeEmojis(text) || "[Musik]";
+          if (zeroEmoji) text = removeEmojis(text) || "";
           if (uppercase) text = text.toUpperCase();
           const maxWidth = w * 0.85;
           const lineHeight = Math.round(fs * 1.3);
@@ -19374,10 +19388,7 @@
           }
           drawStyledLines(linesArr, startY + offsetY, lineHeight);
           ctx.restore();
-        } else {
-          ctx.fillStyle = fontColor;
-          ctx.fillText("[Musik]", w / 2, anchorY);
-        }
+        } // no lyric: keep the background completely clean
         ctx.globalAlpha = 1;
         ctx.shadowColor = "transparent";
         ctx.shadowBlur = 0;
@@ -20434,6 +20445,7 @@
     const [exportStyle, setExportStyle] = (0, import_react5.useState)({ ...defaultStyle });
     const [exportEffects, setExportEffects] = (0, import_react5.useState)({ ...defaultEffects });
     const [exportOffset, setExportOffset] = (0, import_react5.useState)(0);
+    const [exportLyricDisplayDuration, setExportLyricDisplayDuration] = (0, import_react5.useState)(5);
     const [exportAnim, setExportAnim] = (0, import_react5.useState)({ animEnabled: true, animType: "fade", animSpeed: 300 });
     const handleStartLRC = (0, import_react5.useCallback)((audio, lrcText) => {
       setAudioFile(audio);
@@ -20459,10 +20471,11 @@
       setLyrics(lyr);
       setScreen("player");
     }, []);
-    const handleExportVideo = (0, import_react5.useCallback)((style, effects, offset, anim) => {
+    const handleExportVideo = (0, import_react5.useCallback)((style, effects, offset, anim, lyricDisplayDuration) => {
       setExportStyle(style);
       setExportEffects(effects);
       setExportOffset(offset);
+      setExportLyricDisplayDuration(lyricDisplayDuration || 5);
       if (anim) setExportAnim(anim);
       setScreen("export");
     }, []);
@@ -20528,7 +20541,8 @@
               onBack: handleBackToPlayer,
               animEnabled: exportAnim.animEnabled,
               animType: exportAnim.animType,
-              animSpeed: exportAnim.animSpeed
+              animSpeed: exportAnim.animSpeed,
+              lyricDisplayDuration: exportLyricDisplayDuration
             }
           )
         ]
